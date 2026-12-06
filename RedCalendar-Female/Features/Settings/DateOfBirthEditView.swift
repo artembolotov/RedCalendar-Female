@@ -64,9 +64,7 @@ struct DateOfBirthEditView: View {
     }
 
     private func save() {
-        let iso = DateOfBirth.string(from: selectedDate)
-        guard DateOfBirth.isValid(iso) else { return }
-        store.send(.data(.setDateOfBirth(iso)))
+        store.send(.data(.setDateOfBirth(DateOfBirth.string(from: selectedDate))))
         dismiss()
     }
 
