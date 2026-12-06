@@ -11,9 +11,10 @@ import SwiftUI
 /// Settings list next to unrelated rows like the theme picker and the sign-out button.
 ///
 /// The name and the two cycle numbers are edited in place, debounced. Date of birth pushes a
-/// dedicated editor with Cancel / Done. The email row opens the two-step flow of SYNC.md §18 in
-/// a sheet, because it is not an edit this device may make — the address is written by the
-/// server, against a code sent to it, and only reaches this screen back down the sync pull.
+/// dedicated editor with Done (back / swipe discards). The email row opens the two-step flow of
+/// SYNC.md §18 in a sheet, because it is not an edit this device may make — the address is
+/// written by the server, against a code sent to it, and only reaches this screen back down the
+/// sync pull.
 struct ProfileView: View {
     @EnvironmentObject var store: AppStore
 
@@ -143,8 +144,8 @@ struct ProfileView: View {
 
     // MARK: - Private Views
 
-    /// Optional. The row pushes `DateOfBirthEditView` for Cancel / Done; the calendar does not
-    /// need a DOB — the footer says so, and `AgeAccessLevel` stays `.unknown` without one.
+    /// Optional. The row pushes `DateOfBirthEditView` (Done to save); the calendar does not need
+    /// a DOB — the footer says so, and `AgeAccessLevel` stays `.unknown` without one.
     private var dateOfBirthSection: some View {
         Section {
             NavigationLink {
