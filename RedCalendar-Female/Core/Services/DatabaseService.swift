@@ -653,28 +653,19 @@ final class DatabaseService: DatabaseServiceProtocol {
             try row.record.upsert(db)
         }
 
-        // The profile is two halves with different owners (§4.4), and the dirty flag speaks for
-        // only one of them. `name`, `date_of_birth` and `settings` are the device's, so a local
-        // edit waiting to go out holds them back exactly as it does in every table above.
-        // `user_id`, `email` and `phone_number` are the server's alone — a device never writes
-        // them — so they are applied whatever the flag says.
-        //
-        // Holding those back too would strand the device that edited its cycle settings before
-        // the profile had ever been pulled: this response is the only one that will ever carry
-        // that revision, `next_cursor` moves past it, `profile_revision > since` never matches
-        // again, and the row keeps no identity at all.
+        // The profile is two halves with different owners (§4.4). Identity (`user_id`, `email`,
+        // `phone_number`) is always applied. Device fields use **field-level** hold-back: each of
+        // `name` / `date_of_birth` applies when its own dirty seq is clear, even if the row is
+        // dirty for something else (typically settings). Holding the whole device half would
+        // strand a DOB (or name) from another device on the one pull whose cursor then moves past
+        // that `profile_revision` forever — the upgrade hazard after `v5_profile_date_of_birth`.
+        // Settings still ride the row-wide `dirty_seq` (no settings-only flag yet).
         if let profile = changes.profile {
-            if try Self.isProfileDirty(db) {
-                try db.execute(
-                    sql: """
-                        UPDATE user_profile
-                           SET user_id = COALESCE(?, user_id),
-                               email = ?,
-                               phone_number = ?
-                         WHERE id = 1
-                        """,
-                    arguments: [userId, profile.email, profile.phoneNumber]
-                )
+            if try Self.isProfileDirty(db),
+               let local = try UserProfileRecord.fetchOne(db) {
+                try local
+                    .mergingPulledWhileDirty(profile, userId: userId ?? Self.profileOwner(db))
+                    .upsert(db)
             } else {
                 try profile.record(userId: userId ?? Self.profileOwner(db)).upsert(db)
             }

@@ -66,6 +66,28 @@ extension UserProfileRecord {
             .flatMap { $0.data(using: .utf8) }
             .flatMap { try? JSONDecoder().decode(UserSettings.self, from: $0) }
     }
+
+    /// Merge a pulled profile into a locally dirty row: identity always, each device field only
+    /// when its own dirty seq is clear. Settings stay local while `dirtySeq` is set — there is
+    /// still no settings-only flag, so the row-wide dirty is what holds them.
+    ///
+    /// Field-level hold-back (not "whole device half") is what lets a settings-only dirty row
+    /// still receive another device's name or date of birth on the same pull whose cursor would
+    /// otherwise move past that revision forever.
+    func mergingPulledWhileDirty(_ pull: SyncProfilePull, userId: String?) -> UserProfileRecord {
+        var merged = self
+        // Same as the previous SQL `COALESCE(?, user_id)`: the response's id wins when present.
+        merged.userId = userId ?? merged.userId
+        merged.email = pull.email
+        merged.phoneNumber = pull.phoneNumber
+        if nameDirtySeq == nil {
+            merged.name = pull.name
+        }
+        if dateOfBirthDirtySeq == nil {
+            merged.dateOfBirth = pull.dateOfBirth
+        }
+        return merged
+    }
 }
 
 /// `id`, `dirtySeq`, `nameDirtySeq` and `dateOfBirthDirtySeq` are out of the comparison for the

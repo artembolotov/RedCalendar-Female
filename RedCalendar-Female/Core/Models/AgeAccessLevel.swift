@@ -10,6 +10,8 @@ enum AgeAccessLevel: Equatable, Sendable {
     case adult18Plus
 
     /// `dateOfBirth` is the profile's ISO `YYYY-MM-DD`, or `nil` when unset.
+    /// Age uses the caller's calendar + `Daystamp.today` (local civil day), not UTC — gating is
+    /// "how old am I where I am". Wire validation uses `DateOfBirth.utcCalendar` separately.
     static func resolve(
         dateOfBirth: String?,
         today: Daystamp = .today(calendar: .current),
@@ -34,6 +36,13 @@ enum DateOfBirth {
     /// Inclusive lower bound the DatePicker and a local write both refuse to go past.
     static let minimumYear = 1900
 
+    /// Matches the API's `1900-01-01`…today UTC range for validation and the DatePicker bounds.
+    static var utcCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar
+    }
+
     private static let isoFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
@@ -46,26 +55,24 @@ enum DateOfBirth {
         return formatter
     }()
 
-    static func string(from date: Date, calendar: Calendar = .current) -> String {
+    static func string(from date: Date, calendar: Calendar = utcCalendar) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
     static func components(from string: String) -> DateComponents? {
         guard let date = isoFormatter.date(from: string) else { return nil }
-        var utc = Calendar(identifier: .gregorian)
-        utc.timeZone = TimeZone(secondsFromGMT: 0)!
-        return utc.dateComponents([.year, .month, .day], from: date)
+        return utcCalendar.dateComponents([.year, .month, .day], from: date)
     }
 
-    static func date(from string: String, calendar: Calendar = .current) -> Date? {
+    static func date(from string: String, calendar: Calendar = utcCalendar) -> Date? {
         components(from: string).flatMap { calendar.date(from: $0) }
     }
 
-    /// Selectable range for the profile DatePicker: `1900-01-01`…today in the given calendar.
+    /// Selectable range for the profile DatePicker: `1900-01-01`…today UTC (API contract).
     static func selectableRange(
         today: Date = Date(),
-        calendar: Calendar = .current
+        calendar: Calendar = utcCalendar
     ) -> ClosedRange<Date> {
         let start = calendar.date(from: DateComponents(year: minimumYear, month: 1, day: 1))!
         let endComponents = calendar.dateComponents([.year, .month, .day], from: today)
@@ -73,8 +80,8 @@ enum DateOfBirth {
         return start...end
     }
 
-    /// `true` when `string` is a well-formed ISO day inside `selectableRange`.
-    static func isValid(_ string: String, today: Date = Date(), calendar: Calendar = .current) -> Bool {
+    /// `true` when `string` is a well-formed ISO day inside the API's UTC selectable range.
+    static func isValid(_ string: String, today: Date = Date(), calendar: Calendar = utcCalendar) -> Bool {
         guard let date = date(from: string, calendar: calendar) else { return false }
         return selectableRange(today: today, calendar: calendar).contains(date)
     }

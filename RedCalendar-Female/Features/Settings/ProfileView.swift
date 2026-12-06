@@ -26,11 +26,14 @@ struct ProfileView: View {
     @State private var draftPeriodLength: Int?
     @FocusState private var isNameFieldFocused: Bool
 
-    /// `nil` until the person opens the picker or already has a stored DOB on screen. Clearing
-    /// goes through `clearDateOfBirth` rather than a draft, because an empty DatePicker is not a
-    /// meaningful state the way an empty name field is.
+    /// `nil` until the person actually changes the picker. Clearing goes through
+    /// `clearDateOfBirth` rather than a draft, because an empty DatePicker is not a meaningful
+    /// state the way an empty name field is.
     @State private var draftDateOfBirth: Date?
     @State private var isEditingDateOfBirth = false
+    /// Civil day shown when the editor opened — used to ignore a DatePicker `set` that only
+    /// echoes the baseline on appear (which would otherwise debounce-save a default nobody chose).
+    @State private var dateOfBirthPickerBaseline: Date?
 
     /// The switch's own position while the write goes round, exactly as `SettingsView`'s
     /// notifications toggle holds its draft — undebounced, since one flick is the whole intent.
@@ -126,6 +129,7 @@ struct ProfileView: View {
             // Leaving without picking anything puts the «Не указана» row back.
             if store.state.userProfile?.dateOfBirth == nil, draftDateOfBirth == nil {
                 isEditingDateOfBirth = false
+                dateOfBirthPickerBaseline = nil
             }
         }
         .task(id: draftName) { await commitAfterPause() }
@@ -158,11 +162,15 @@ struct ProfileView: View {
         }
         .onChange(of: store.state.userProfile?.dateOfBirth) { stored in
             guard let draft = draftDateOfBirth else {
-                if stored == nil { isEditingDateOfBirth = false }
+                if stored == nil {
+                    isEditingDateOfBirth = false
+                    dateOfBirthPickerBaseline = nil
+                }
                 return
             }
             if DateOfBirth.string(from: draft) == stored {
                 draftDateOfBirth = nil
+                dateOfBirthPickerBaseline = stored.flatMap(DateOfBirth.date(from:))
                 isEditingDateOfBirth = stored != nil
             }
         }
@@ -188,9 +196,14 @@ struct ProfileView: View {
                 ) {
                     Text("Profile.DateOfBirth.Title")
                 }
+                // UTC so the wheel's civil days match `selectableRange` / the API's today.
+                .environment(\.calendar, DateOfBirth.utcCalendar)
+                .environment(\.timeZone, TimeZone(secondsFromGMT: 0)!)
 
-                Button("Profile.DateOfBirth.Clear", role: .destructive) {
-                    clearDateOfBirth()
+                if showsDateOfBirthClear {
+                    Button("Profile.DateOfBirth.Clear", role: .destructive) {
+                        clearDateOfBirth()
+                    }
                 }
             } else {
                 Button {
@@ -305,6 +318,12 @@ struct ProfileView: View {
             || store.state.userProfile?.dateOfBirth != nil
     }
 
+    /// Clear only once there is something to clear — a stored value or a real draft — not on the
+    /// first open from «Не указана».
+    private var showsDateOfBirthClear: Bool {
+        store.state.userProfile?.dateOfBirth != nil || draftDateOfBirth != nil
+    }
+
     private var displayedDateOfBirth: Date {
         if let draftDateOfBirth { return draftDateOfBirth }
         if let stored = store.state.userProfile?.dateOfBirth,
@@ -317,8 +336,7 @@ struct ProfileView: View {
     /// Mid-twenties starting point when opening the picker from an unset DOB — inside the
     /// selectable range, and closer to a typical first choice than `1900-01-01` or today.
     private static var defaultDateOfBirthDraft: Date {
-        let calendar = Calendar(identifier: .gregorian)
-        return calendar.date(byAdding: .year, value: -25, to: Date()) ?? Date()
+        DateOfBirth.utcCalendar.date(byAdding: .year, value: -25, to: Date()) ?? Date()
     }
 
     private var nameBinding: Binding<String> {
@@ -336,9 +354,20 @@ struct ProfileView: View {
     private var dateOfBirthBinding: Binding<Date> {
         Binding(
             get: { displayedDateOfBirth },
-            set: {
+            set: { newValue in
+                // Ignore set-on-appear echoes: same civil day as the open baseline, or the same
+                // ISO as already stored, before any real draft exists. Those are not user edits.
+                if draftDateOfBirth == nil {
+                    if let baseline = dateOfBirthPickerBaseline,
+                       DateOfBirth.utcCalendar.isDate(newValue, inSameDayAs: baseline) {
+                        return
+                    }
+                    if DateOfBirth.string(from: newValue) == store.state.userProfile?.dateOfBirth {
+                        return
+                    }
+                }
                 isEditingDateOfBirth = true
-                draftDateOfBirth = $0
+                draftDateOfBirth = newValue
             }
         )
     }
@@ -357,13 +386,14 @@ struct ProfileView: View {
 
     private func beginEditingDateOfBirth() {
         // Do not seed `draftDateOfBirth` here: that would debounce-commit a default the person
-        // never chose. The picker shows `defaultDateOfBirthDraft` via the binding's getter until
-        // they actually move it, and only then does `set` create a draft.
+        // never chose. Capture the displayed baseline so an appear echo of the same day is ignored.
+        dateOfBirthPickerBaseline = displayedDateOfBirth
         isEditingDateOfBirth = true
     }
 
     private func clearDateOfBirth() {
         draftDateOfBirth = nil
+        dateOfBirthPickerBaseline = nil
         isEditingDateOfBirth = false
         if store.state.userProfile?.dateOfBirth != nil {
             store.send(.data(.setDateOfBirth(nil)))

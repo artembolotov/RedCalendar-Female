@@ -42,21 +42,41 @@ final class AgeAccessLevelTests: XCTestCase {
         XCTAssertEqual(level, .adult18Plus)
     }
 
-    func testISORoundTrip() {
-        let original = "1990-03-01"
-        let date = DateOfBirth.date(from: original, calendar: calendar)
-        XCTAssertNotNil(date)
-        XCTAssertEqual(date.map { DateOfBirth.string(from: $0, calendar: calendar) }, original)
+    /// Feb 29 birthdays advance on Mar 1 in non-leap years under Gregorian `dateComponents`.
+    func testLeapDayBirthdayTurns18OnMarchFirst() {
+        XCTAssertEqual(
+            AgeAccessLevel.resolve(
+                dateOfBirth: "2008-02-29",
+                today: daystamp(year: 2026, month: 2, day: 28),
+                calendar: calendar
+            ),
+            .under18
+        )
+        XCTAssertEqual(
+            AgeAccessLevel.resolve(
+                dateOfBirth: "2008-02-29",
+                today: daystamp(year: 2026, month: 3, day: 1),
+                calendar: calendar
+            ),
+            .adult18Plus
+        )
     }
 
-    func testSelectableRangeBounds() {
-        let today = calendar.date(from: DateComponents(year: 2026, month: 12, day: 6))!
-        let range = DateOfBirth.selectableRange(today: today, calendar: calendar)
-        XCTAssertEqual(DateOfBirth.string(from: range.lowerBound, calendar: calendar), "1900-01-01")
-        XCTAssertEqual(DateOfBirth.string(from: range.upperBound, calendar: calendar), "2026-12-06")
-        XCTAssertTrue(DateOfBirth.isValid("1900-01-01", today: today, calendar: calendar))
-        XCTAssertTrue(DateOfBirth.isValid("2026-12-06", today: today, calendar: calendar))
-        XCTAssertFalse(DateOfBirth.isValid("1899-12-31", today: today, calendar: calendar))
-        XCTAssertFalse(DateOfBirth.isValid("2026-12-07", today: today, calendar: calendar))
+    func testISORoundTrip() {
+        let original = "1990-03-01"
+        let date = DateOfBirth.date(from: original)
+        XCTAssertNotNil(date)
+        XCTAssertEqual(date.map(DateOfBirth.string(from:)), original)
+    }
+
+    func testSelectableRangeBoundsUseUTCToday() {
+        let today = DateOfBirth.utcCalendar.date(from: DateComponents(year: 2026, month: 12, day: 6))!
+        let range = DateOfBirth.selectableRange(today: today)
+        XCTAssertEqual(DateOfBirth.string(from: range.lowerBound), "1900-01-01")
+        XCTAssertEqual(DateOfBirth.string(from: range.upperBound), "2026-12-06")
+        XCTAssertTrue(DateOfBirth.isValid("1900-01-01", today: today))
+        XCTAssertTrue(DateOfBirth.isValid("2026-12-06", today: today))
+        XCTAssertFalse(DateOfBirth.isValid("1899-12-31", today: today))
+        XCTAssertFalse(DateOfBirth.isValid("2026-12-07", today: today))
     }
 }
