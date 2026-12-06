@@ -3218,6 +3218,22 @@
         }
       }
     },
+    "Profile.DateOfBirth.Clear.Confirm" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear date of birth?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить дату рождения?"
+          }
+        }
+      }
+    },
     "Profile.DateOfBirth.Footer" : {
       "localizations" : {
         "en" : {
@@ -3230,22 +3246,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Нужна, чтобы показывать подходящие советы и функции по возрасту. Можно не указывать — базовый календарь останется."
-          }
-        }
-      }
-    },
-    "Profile.DateOfBirth.Privacy.Button" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Privacy Policy"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Политика конфиденциальности"
           }
         }
       }
