@@ -3202,18 +3202,18 @@
         }
       }
     },
-    "Profile.DateOfBirth.Clear" : {
+    "Profile.DateOfBirth.Delete" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Clear"
+            "value" : "Delete date of birth"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Очистить"
+            "value" : "Удалить день рождения"
           }
         }
       }
@@ -3229,7 +3229,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нужна, чтобы показывать подходящие советы и функции по возрасту. Можно не указывать — базовый календарь останется."
+            "value" : "Нужен, чтобы показывать подходящие советы и функции по возрасту. Можно не указывать — базовый календарь останется."
           }
         }
       }
@@ -3245,7 +3245,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Дата рождения"
+            "value" : "День рождения"
           }
         }
       }
@@ -3261,7 +3261,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не указана"
+            "value" : "Не указан"
           }
         }
       }
@@ -4653,7 +4653,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Дата рождения не сохранилась. Попробуйте ещё раз."
+            "value" : "День рождения не сохранился. Попробуйте ещё раз."
           }
         }
       }
