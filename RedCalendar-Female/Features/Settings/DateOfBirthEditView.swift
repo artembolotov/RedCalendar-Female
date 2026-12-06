@@ -6,13 +6,12 @@
 import SwiftUI
 
 /// Pushed from the profile date-of-birth row. Explicit Cancel / Done — unlike the name field,
-/// a wheel spin is not itself a commit — plus a separate Clear path when a value is already stored.
+/// a wheel spin is not itself a commit — plus an immediate Clear when a value is already stored.
 struct DateOfBirthEditView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedDate: Date
-    @State private var isConfirmingClear = false
 
     private let hadStoredValueOnOpen: Bool
 
@@ -39,9 +38,7 @@ struct DateOfBirthEditView: View {
 
             if hadStoredValueOnOpen {
                 Section {
-                    Button("Profile.DateOfBirth.Clear", role: .destructive) {
-                        isConfirmingClear = true
-                    }
+                    Button("Profile.DateOfBirth.Clear", role: .destructive, action: clear)
                 }
             }
         }
@@ -55,14 +52,6 @@ struct DateOfBirthEditView: View {
             ToolbarItem(placement: .confirmationAction) {
                 ConfirmButton("Common.Done", isEnabled: canSave, action: save)
             }
-        }
-        .confirmationDialog(
-            "Profile.DateOfBirth.Clear.Confirm",
-            isPresented: $isConfirmingClear,
-            titleVisibility: .visible
-        ) {
-            Button("Profile.DateOfBirth.Clear", role: .destructive, action: clear)
-            Button("Common.Cancel", role: .cancel) {}
         }
     }
 

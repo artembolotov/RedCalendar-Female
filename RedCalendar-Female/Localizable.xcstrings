@@ -3218,22 +3218,6 @@
         }
       }
     },
-    "Profile.DateOfBirth.Clear.Confirm" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clear date of birth?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Очистить дату рождения?"
-          }
-        }
-      }
-    },
     "Profile.DateOfBirth.Footer" : {
       "localizations" : {
         "en" : {
