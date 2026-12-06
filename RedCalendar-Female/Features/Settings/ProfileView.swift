@@ -415,7 +415,7 @@ struct ProfileView: View {
         }
         if DateOfBirth.string(from: draft) == stored {
             draftDateOfBirth = nil
-            dateOfBirthPickerBaseline = stored.flatMap(DateOfBirth.date(from:))
+            dateOfBirthPickerBaseline = stored.flatMap { DateOfBirth.date(from: $0) }
             isEditingDateOfBirth = stored != nil
         }
     }
