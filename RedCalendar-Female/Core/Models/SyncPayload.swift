@@ -118,9 +118,10 @@ struct SyncDayTagsRow: Codable, Sendable, Equatable {
     }
 }
 
-/// What a device may write to the profile — `name` and `settings`, and nothing else. `email` and
-/// `phone_number` are the login, so the server ignores them in `changes` whatever we send
-/// (§4.4, "правило личности"); leaving them out of the type says so once instead of hoping.
+/// What a device may write to the profile — `name`, `date_of_birth` and `settings`, and nothing
+/// else. `email` and `phone_number` are the login, so the server ignores them in `changes`
+/// whatever we send (§4.4, "правило личности"); leaving them out of the type says so once instead
+/// of hoping.
 ///
 /// **A field is encoded only when it is being edited, and that distinction is the server's.**
 /// `name: null` means "erase the name"; an absent `name` means "leave it alone" (§4.5, and
@@ -130,7 +131,8 @@ struct SyncDayTagsRow: Codable, Sendable, Equatable {
 /// profile has not been pulled yet has none to send — so a `null` would go out and erase the name
 /// the user gave at registration, on the server, for every device. `UserProfileRecord.nameDirtySeq`
 /// is what still keeps that safe now that a name editor exists: `init(_:)` below only ever reads
-/// `record.name` into this type when that column says the name itself is what got edited.
+/// `record.name` into this type when that column says the name itself is what got edited. The
+/// same rule, and the same double optional, applies to `date_of_birth`.
 struct SyncProfilePush: Encodable, Sendable, Equatable {
     /// Двойной optional умышленно: `nil` — "имя не редактируется", `.some(nil)` — "стереть".
     /// `ProfileView`'s name field produces both: `init(_:)` below wraps `record.name` in `.some`
@@ -138,10 +140,15 @@ struct SyncProfilePush: Encodable, Sendable, Equatable {
     /// to empty is stored locally as `record.name == nil` — so the same wrapping yields
     /// `.some(nil)`, the real erase, without a separate code path for it.
     var name: String??
+    /// Same double optional as `name`: omit unless `dateOfBirthDirtySeq` says this field moved.
+    /// A local `nil` without that flag must never go out — on the server a present `null` erases
+    /// the DOB for every device.
+    var dateOfBirth: String?? = nil
     var settings: JSONValue?
 
     enum CodingKeys: String, CodingKey {
         case name
+        case dateOfBirth = "date_of_birth"
         case settings
     }
 
@@ -150,23 +157,29 @@ struct SyncProfilePush: Encodable, Sendable, Equatable {
         if let name {
             try container.encode(name, forKey: .name)
         }
+        if let dateOfBirth {
+            try container.encode(dateOfBirth, forKey: .dateOfBirth)
+        }
         if let settings {
             try container.encode(settings, forKey: .settings)
         }
     }
 }
 
-/// What comes back — the two fields above plus the two only the server writes.
+/// What comes back — the device-writable fields above plus the two only the server writes.
 struct SyncProfilePull: Codable, Sendable, Equatable {
     var name: String?
     var email: String?
     var phoneNumber: String?
+    /// ISO `YYYY-MM-DD`, or `null` when unset on the server.
+    var dateOfBirth: String?
     var settings: JSONValue?
 
     enum CodingKeys: String, CodingKey {
         case name
         case email
         case phoneNumber = "phone_number"
+        case dateOfBirth = "date_of_birth"
         case settings
     }
 }
@@ -440,10 +453,12 @@ extension SyncProfilePush {
     /// would be a claim nobody made. A profile dirtied only by a settings edit (`nameDirtySeq ==
     /// nil`) therefore still omits the key, for the reason on the type: a device whose profile has
     /// never been pulled has no real name to report, and encoding its `nil` would erase whatever
-    /// name the server already has for every other device.
+    /// name the server already has for every other device. `dateOfBirthDirtySeq` is the same
+    /// gate for `date_of_birth`.
     init(_ record: UserProfileRecord) {
         self.init(
             name: record.nameDirtySeq != nil ? .some(record.name) : nil,
+            dateOfBirth: record.dateOfBirthDirtySeq != nil ? .some(record.dateOfBirth) : nil,
             settings: JSONValue(jsonString: record.settingsJSON)
         )
     }
@@ -458,6 +473,7 @@ extension SyncProfilePull {
             name: name,
             email: email,
             phoneNumber: phoneNumber,
+            dateOfBirth: dateOfBirth,
             settingsJSON: settings?.jsonString,
             dirtySeq: nil
         )

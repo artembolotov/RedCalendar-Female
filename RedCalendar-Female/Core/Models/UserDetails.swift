@@ -13,6 +13,9 @@ struct UserDetails: Codable, Equatable {
     let name: String?           // User name
     let email: String?          // User email
     let phoneNumber: String?    // User phone number
+    /// ISO `YYYY-MM-DD`, or `nil` when the person has not set one. Optional — the calendar never
+    /// requires it; `AgeAccessLevel` is derived from this at the point of use.
+    let dateOfBirth: String? = nil
     let settings: UserSettings? // User settings (JSONB from database)
 
     // Convenience computed property for API compatibility
@@ -23,6 +26,7 @@ struct UserDetails: Codable, Equatable {
         case name
         case email
         case phoneNumber = "phone_number"
+        case dateOfBirth = "date_of_birth"
         case settings
     }
 }
@@ -74,6 +78,7 @@ extension UserDetails {
         self.name = apiUser.name
         self.email = apiUser.email
         self.phoneNumber = apiUser.phoneNumber
+        self.dateOfBirth = apiUser.dateOfBirth
         self.settings = apiUser.settings
     }
 
@@ -83,6 +88,7 @@ extension UserDetails {
         self.name = nil
         self.email = nil
         self.phoneNumber = nil
+        self.dateOfBirth = nil
         self.settings = nil
     }
 
@@ -96,6 +102,7 @@ extension UserDetails {
             name: record.name,
             email: record.email,
             phoneNumber: record.phoneNumber,
+            dateOfBirth: record.dateOfBirth,
             settings: record.settings
         )
     }

@@ -6,14 +6,14 @@
 import SwiftUI
 
 /// Pushed from `SettingsView`'s profile row. Everything that identifies the account or shapes
-/// how the calendar predicts lives here — name, email, the two cycle numbers, and the account's
-/// own destructive action — rather than spread across the top-level Settings list next to
-/// unrelated rows like the theme picker and the sign-out button.
+/// how the calendar predicts lives here — name, email, optional date of birth, the two cycle
+/// numbers, and the account's own destructive action — rather than spread across the top-level
+/// Settings list next to unrelated rows like the theme picker and the sign-out button.
 ///
-/// The name and the two cycle numbers are edited in place, debounced; the email row opens the
-/// two-step flow of SYNC.md §18 in a sheet, because it is not an edit this device may make — the
-/// address is written by the server, against a code sent to it, and only reaches this screen back
-/// down the sync pull.
+/// The name, date of birth and the two cycle numbers are edited in place, debounced; the email
+/// row opens the two-step flow of SYNC.md §18 in a sheet, because it is not an edit this device
+/// may make — the address is written by the server, against a code sent to it, and only reaches
+/// this screen back down the sync pull.
 struct ProfileView: View {
     @EnvironmentObject var store: AppStore
 
@@ -25,6 +25,12 @@ struct ProfileView: View {
     @State private var draftCycleLength: Int?
     @State private var draftPeriodLength: Int?
     @FocusState private var isNameFieldFocused: Bool
+
+    /// `nil` until the person opens the picker or already has a stored DOB on screen. Clearing
+    /// goes through `clearDateOfBirth` rather than a draft, because an empty DatePicker is not a
+    /// meaningful state the way an empty name field is.
+    @State private var draftDateOfBirth: Date?
+    @State private var isEditingDateOfBirth = false
 
     /// The switch's own position while the write goes round, exactly as `SettingsView`'s
     /// notifications toggle holds its draft — undebounced, since one flick is the whole intent.
@@ -94,6 +100,8 @@ struct ProfileView: View {
                 }
             }
 
+            dateOfBirthSection
+
             cycleLengthSection
             periodLengthSection
             autoConfirmPreviousCycleSection
@@ -113,10 +121,17 @@ struct ProfileView: View {
         // No close button to commit from — this is a push, not a sheet — so `onDisappear` (the
         // swipe-back included) is the only safety net for a tap that fell inside the debounce
         // window, for all three drafts below.
-        .onDisappear(perform: commitDrafts)
+        .onDisappear {
+            commitDrafts()
+            // Leaving without picking anything puts the «Не указана» row back.
+            if store.state.userProfile?.dateOfBirth == nil, draftDateOfBirth == nil {
+                isEditingDateOfBirth = false
+            }
+        }
         .task(id: draftName) { await commitAfterPause() }
         .task(id: draftCycleLength) { await commitAfterPause() }
         .task(id: draftPeriodLength) { await commitAfterPause() }
+        .task(id: draftDateOfBirth) { await commitAfterPause() }
         // A draft outlives its own write on purpose, and is dropped here — when the write comes
         // back down the profile observation and the store agrees with it. Dropping it in
         // `commitDrafts` instead would put the stored value back on screen for the length of the
@@ -141,6 +156,16 @@ struct ProfileView: View {
             guard let draft = draftName else { return }
             if draft.trimmingCharacters(in: .whitespacesAndNewlines) == (name ?? "") { draftName = nil }
         }
+        .onChange(of: store.state.userProfile?.dateOfBirth) { stored in
+            guard let draft = draftDateOfBirth else {
+                if stored == nil { isEditingDateOfBirth = false }
+                return
+            }
+            if DateOfBirth.string(from: draft) == stored {
+                draftDateOfBirth = nil
+                isEditingDateOfBirth = stored != nil
+            }
+        }
         .sheet(isPresented: $isPresentingDeleteAccount) {
             DeleteAccountSheet()
         }
@@ -149,6 +174,47 @@ struct ProfileView: View {
     }
 
     // MARK: - Private Views
+
+    /// Optional. Shows «Не указана» until the person opens the picker; clearing puts that row
+    /// back. The calendar does not need a DOB — the footer says so, and `AgeAccessLevel` stays
+    /// `.unknown` without one.
+    private var dateOfBirthSection: some View {
+        Section {
+            if showsDateOfBirthEditor {
+                DatePicker(
+                    selection: dateOfBirthBinding,
+                    in: DateOfBirth.selectableRange(),
+                    displayedComponents: .date
+                ) {
+                    Text("Profile.DateOfBirth.Title")
+                }
+
+                Button("Profile.DateOfBirth.Clear", role: .destructive) {
+                    clearDateOfBirth()
+                }
+            } else {
+                Button {
+                    beginEditingDateOfBirth()
+                } label: {
+                    HStack {
+                        Text("Profile.DateOfBirth.Title")
+                            .foregroundColor(.primary)
+                        Spacer()
+                        Text("Profile.DateOfBirth.Unset")
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Profile.DateOfBirth.Footer")
+                Link(destination: Constants.URLs.privacyPolicy) {
+                    Text("Profile.DateOfBirth.Privacy.Button")
+                }
+            }
+            .font(.footnote)
+        }
+    }
 
     // The two values the calendar predicts with. Ported from `SettingsView` verbatim — same
     // debounce, same clamped-for-display fallback, same reasoning: see `cycleLength` below.
@@ -233,6 +299,28 @@ struct ProfileView: View {
     private var cycleLength: Int { draftCycleLength ?? store.state.cycleSettings.cycleLength }
     private var periodLength: Int { draftPeriodLength ?? store.state.cycleSettings.periodLength }
 
+    private var showsDateOfBirthEditor: Bool {
+        isEditingDateOfBirth
+            || draftDateOfBirth != nil
+            || store.state.userProfile?.dateOfBirth != nil
+    }
+
+    private var displayedDateOfBirth: Date {
+        if let draftDateOfBirth { return draftDateOfBirth }
+        if let stored = store.state.userProfile?.dateOfBirth,
+           let date = DateOfBirth.date(from: stored) {
+            return date
+        }
+        return Self.defaultDateOfBirthDraft
+    }
+
+    /// Mid-twenties starting point when opening the picker from an unset DOB — inside the
+    /// selectable range, and closer to a typical first choice than `1900-01-01` or today.
+    private static var defaultDateOfBirthDraft: Date {
+        let calendar = Calendar(identifier: .gregorian)
+        return calendar.date(byAdding: .year, value: -25, to: Date()) ?? Date()
+    }
+
     private var nameBinding: Binding<String> {
         Binding(get: { name }, set: { draftName = $0 })
     }
@@ -245,6 +333,16 @@ struct ProfileView: View {
         Binding(get: { periodLength }, set: { draftPeriodLength = $0 })
     }
 
+    private var dateOfBirthBinding: Binding<Date> {
+        Binding(
+            get: { displayedDateOfBirth },
+            set: {
+                isEditingDateOfBirth = true
+                draftDateOfBirth = $0
+            }
+        )
+    }
+
     // Undebounced and dispatched straight from the toggle, like `SettingsView`'s notifications
     // switch: there are no intermediate values to coalesce, so `commitDrafts` never sees this one.
     private var autoConfirmPreviousCycleBinding: Binding<Bool> {
@@ -255,6 +353,21 @@ struct ProfileView: View {
                 store.send(.data(.setAutoConfirmPreviousCycle(enabled)))
             }
         )
+    }
+
+    private func beginEditingDateOfBirth() {
+        // Do not seed `draftDateOfBirth` here: that would debounce-commit a default the person
+        // never chose. The picker shows `defaultDateOfBirthDraft` via the binding's getter until
+        // they actually move it, and only then does `set` create a draft.
+        isEditingDateOfBirth = true
+    }
+
+    private func clearDateOfBirth() {
+        draftDateOfBirth = nil
+        isEditingDateOfBirth = false
+        if store.state.userProfile?.dateOfBirth != nil {
+            store.send(.data(.setDateOfBirth(nil)))
+        }
     }
 
     private func commitAfterPause() async {
@@ -282,6 +395,14 @@ struct ProfileView: View {
                 store.send(.data(.setName(trimmed.isEmpty ? nil : trimmed)))
             } else {
                 draftName = nil
+            }
+        }
+        if let draft = draftDateOfBirth {
+            let iso = DateOfBirth.string(from: draft)
+            if iso != store.state.userProfile?.dateOfBirth {
+                store.send(.data(.setDateOfBirth(iso)))
+            } else {
+                draftDateOfBirth = nil
             }
         }
         if let draft = draftCycleLength {

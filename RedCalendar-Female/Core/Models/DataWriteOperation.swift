@@ -22,6 +22,7 @@ enum DataWriteOperation: Sendable, Equatable {
     case cycleSettings
     case notificationSettings
     case profileName
+    case profileDateOfBirth
 
     /// What the user is told. Names the thing that did not get saved, because the day card is
     /// still showing it — for a comment, the reducer has already put the new text on screen
@@ -41,6 +42,7 @@ enum DataWriteOperation: Sendable, Equatable {
         case .cycleSettings: return "WriteError.CycleSettings"
         case .notificationSettings: return "WriteError.NotificationSettings"
         case .profileName: return "WriteError.ProfileName"
+        case .profileDateOfBirth: return "WriteError.ProfileDateOfBirth"
         }
     }
 
@@ -56,6 +58,7 @@ enum DataWriteOperation: Sendable, Equatable {
         case .cycleSettings: return "cycleSettings"
         case .notificationSettings: return "notificationSettings"
         case .profileName: return "profileName"
+        case .profileDateOfBirth: return "profileDateOfBirth"
         }
     }
 }

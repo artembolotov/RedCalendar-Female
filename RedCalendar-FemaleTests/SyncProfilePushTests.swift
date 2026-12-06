@@ -94,6 +94,70 @@ final class SyncProfilePushTests: XCTestCase {
         XCTAssertNil(json["settings"], "nothing is editing the settings in this push")
     }
 
+    /// Same omit-unless-dirty rule as the name: a settings-only dirty row must not claim a DOB
+    /// edit, or a device that has never pulled one would erase the server's copy with `null`.
+    func testAProfileDirtiedBySettingsAloneDoesNotSendDateOfBirth() throws {
+        let record = UserProfileRecord(
+            id: 1,
+            userId: "abc",
+            name: nil,
+            email: nil,
+            phoneNumber: nil,
+            dateOfBirth: "1990-03-01",
+            settingsJSON: #"{"cycle":{"default_length":30}}"#,
+            dirtySeq: 7
+        )
+
+        let json = try encodedKeys(SyncProfilePush(record))
+
+        XCTAssertNil(json["date_of_birth"])
+        XCTAssertNotNil(json["settings"])
+    }
+
+    func testAProfileWithDateOfBirthDirtySeqSendsTheDate() throws {
+        let record = UserProfileRecord(
+            id: 1,
+            userId: "abc",
+            name: nil,
+            email: nil,
+            phoneNumber: nil,
+            dateOfBirth: "1990-03-01",
+            settingsJSON: nil,
+            dirtySeq: 9,
+            dateOfBirthDirtySeq: 9
+        )
+
+        let json = try encodedKeys(SyncProfilePush(record))
+
+        XCTAssertEqual(json["date_of_birth"], .string("1990-03-01"))
+    }
+
+    func testAClearedDateOfBirthIsSentAsAnExplicitErase() throws {
+        let record = UserProfileRecord(
+            id: 1,
+            userId: "abc",
+            name: nil,
+            email: nil,
+            phoneNumber: nil,
+            dateOfBirth: nil,
+            settingsJSON: nil,
+            dirtySeq: 9,
+            dateOfBirthDirtySeq: 9
+        )
+
+        let json = try encodedKeys(SyncProfilePush(record))
+
+        XCTAssertEqual(json["date_of_birth"], JSONValue.null)
+    }
+
+    func testAnAbsentDateOfBirthAndANullDateOfBirthAreDifferentOnTheWire() throws {
+        let notEditing = try encodedKeys(SyncProfilePush(name: nil, dateOfBirth: nil, settings: .object([:])))
+        let erasing = try encodedKeys(SyncProfilePush(name: nil, dateOfBirth: .some(nil), settings: .object([:])))
+
+        XCTAssertNil(notEditing["date_of_birth"])
+        XCTAssertEqual(erasing["date_of_birth"], JSONValue.null)
+    }
+
     /// Identity is the server's alone (§4.4), and leaving those fields out of the type is how that
     /// is said once rather than hoped for.
     func testIdentityFieldsAreNeverEncoded() throws {
@@ -170,5 +234,28 @@ final class SyncProfilePushTests: XCTestCase {
         let resolved = ResolvedCycleSettings(record.settings?.cycle)
         XCTAssertEqual(resolved.cycleLength, 30)
         XCTAssertEqual(resolved.periodLength, 6)
+    }
+
+    func testUserDetailsCarriesDateOfBirthFromTheRecord() {
+        let record = UserProfileRecord(
+            id: 1,
+            userId: "abc",
+            name: "Анна",
+            email: nil,
+            phoneNumber: nil,
+            dateOfBirth: "1990-03-01",
+            settingsJSON: nil,
+            dirtySeq: nil
+        )
+
+        XCTAssertEqual(UserDetails(record)?.dateOfBirth, "1990-03-01")
+    }
+
+    func testSyncProfilePullDecodesISODateOfBirth() throws {
+        let data = Data(#"{"name":"Анна","date_of_birth":"1990-03-01"}"#.utf8)
+        let pull = try JSONDecoder().decode(SyncProfilePull.self, from: data)
+
+        XCTAssertEqual(pull.dateOfBirth, "1990-03-01")
+        XCTAssertEqual(pull.record(userId: "abc").dateOfBirth, "1990-03-01")
     }
 }

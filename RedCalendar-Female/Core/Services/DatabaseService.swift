@@ -167,6 +167,18 @@ final class DatabaseService: DatabaseServiceProtocol {
             }
         }
 
+        // Optional date of birth on the profile, with the same per-field dirty flag `name` got in
+        // v4. Resets the sync cursor once so a device that already pulled the profile (and
+        // ignored the server's `date_of_birth` before this column existed) does a full pull and
+        // actually receives it — otherwise `profile_revision > since` never matches again.
+        migrator.registerMigration("v5_profile_date_of_birth") { db in
+            try db.alter(table: "user_profile") { t in
+                t.add(column: "date_of_birth", .text)
+                t.add(column: "date_of_birth_dirty_seq", .integer)
+            }
+            try db.execute(sql: "UPDATE sync_state SET cursor = 0 WHERE id = 1")
+        }
+
         try migrator.migrate(dbQueue)
     }
 
@@ -232,8 +244,8 @@ final class DatabaseService: DatabaseServiceProtocol {
     }
 
     /// One of the local writes to `user_profile` — the cycle half of the settings — and, with
-    /// `updateNotificationsMuted` and `updateName` below, one of the three places other than a
-    /// pull that may create its row. See the protocol for why any of them may have to.
+    /// `updateNotificationsMuted`, `updateName` and `updateDateOfBirth` below, one of the places
+    /// other than a pull that may create its row. See the protocol for why any of them may have to.
     func updateCycleSettings(_ patch: CycleSettingsPatch) async throws -> Bool {
         try await mergeIntoSettings { stored in
             var merged = stored
@@ -355,6 +367,7 @@ final class DatabaseService: DatabaseServiceProtocol {
                 name: nil,
                 email: nil,
                 phoneNumber: nil,
+                dateOfBirth: nil,
                 settingsJSON: nil,
                 dirtySeq: nil
             )
@@ -375,6 +388,42 @@ final class DatabaseService: DatabaseServiceProtocol {
             record.name = name
             record.dirtySeq = seq
             record.nameDirtySeq = seq
+            try record.upsert(db)
+        }
+    }
+
+    /// Same shape as `updateName`, for the optional date of birth. ISO `YYYY-MM-DD` or `nil` to
+    /// clear; stamps `dateOfBirthDirtySeq` so a settings- or name-only push never claims a DOB
+    /// edit. Out-of-range values are refused rather than written — the DatePicker already clamps,
+    /// and a bad string on the wire is the server's to reject, not ours to store.
+    func updateDateOfBirth(_ dateOfBirth: String?) async throws {
+        if let dateOfBirth, !DateOfBirth.isValid(dateOfBirth) {
+            throw DatabaseError(message: "date_of_birth must be ISO YYYY-MM-DD between 1900-01-01 and today")
+        }
+
+        try await dbQueue.write { db in
+            let existing = try UserProfileRecord.fetchOne(db)
+            let owner = try String.fetchOne(db, sql: "SELECT user_id FROM sync_state WHERE id = 1")
+
+            var record = existing ?? UserProfileRecord(
+                id: 1,
+                userId: owner,
+                name: nil,
+                email: nil,
+                phoneNumber: nil,
+                dateOfBirth: nil,
+                settingsJSON: nil,
+                dirtySeq: nil
+            )
+
+            // Same tombstone / no-row guard as `updateName`: a clear with nothing stored yet must
+            // not create a dirty row that would push `date_of_birth: null` and erase the server.
+            guard dateOfBirth != existing?.dateOfBirth else { return }
+
+            let seq = try Self.nextLocalSeq(db)
+            record.dateOfBirth = dateOfBirth
+            record.dirtySeq = seq
+            record.dateOfBirthDirtySeq = seq
             try record.upsert(db)
         }
     }
@@ -481,13 +530,17 @@ final class DatabaseService: DatabaseServiceProtocol {
                     )
                 }
 
-                // `user_profile`'s second flag, cleared by the same threshold: `nameDirtySeq` is
-                // always `<= dirtySeq` (both are stamped together, in `updateName`, from the same
-                // counter), so whatever `sentMax` already clears above also covers whatever this
-                // clears here. A name edit that lands while this request is still in flight stamps
-                // a fresh, higher generation and survives exactly as an unsent `dirty_seq` does.
+                // `user_profile`'s per-field flags, cleared by the same threshold: each is always
+                // `<= dirtySeq` (stamped together with it from the same counter), so whatever
+                // `sentMax` already clears above also covers whatever these clear here. An edit
+                // that lands while this request is still in flight stamps a fresh, higher
+                // generation and survives exactly as an unsent `dirty_seq` does.
                 try db.execute(
                     sql: "UPDATE user_profile SET name_dirty_seq = NULL WHERE name_dirty_seq <= ?",
+                    arguments: [sentMax]
+                )
+                try db.execute(
+                    sql: "UPDATE user_profile SET date_of_birth_dirty_seq = NULL WHERE date_of_birth_dirty_seq <= ?",
                     arguments: [sentMax]
                 )
             }
@@ -601,10 +654,10 @@ final class DatabaseService: DatabaseServiceProtocol {
         }
 
         // The profile is two halves with different owners (§4.4), and the dirty flag speaks for
-        // only one of them. `name` and `settings` are the device's, so a local edit waiting to go
-        // out holds them back exactly as it does in every table above. `user_id`, `email` and
-        // `phone_number` are the server's alone — a device never writes them — so they are
-        // applied whatever the flag says.
+        // only one of them. `name`, `date_of_birth` and `settings` are the device's, so a local
+        // edit waiting to go out holds them back exactly as it does in every table above.
+        // `user_id`, `email` and `phone_number` are the server's alone — a device never writes
+        // them — so they are applied whatever the flag says.
         //
         // Holding those back too would strand the device that edited its cycle settings before
         // the profile had ever been pulled: this response is the only one that will ever carry
