@@ -66,7 +66,7 @@ final class AgeAccessLevelTests: XCTestCase {
         let original = "1990-03-01"
         let date = DateOfBirth.date(from: original)
         XCTAssertNotNil(date)
-        XCTAssertEqual(date.map(DateOfBirth.string(from:)), original)
+        XCTAssertEqual(date.map { DateOfBirth.string(from: $0) }, original)
     }
 
     func testSelectableRangeBoundsUseUTCToday() {
