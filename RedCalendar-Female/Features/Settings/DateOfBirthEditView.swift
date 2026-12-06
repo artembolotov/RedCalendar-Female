@@ -5,8 +5,8 @@
 
 import SwiftUI
 
-/// Pushed from the profile date-of-birth row. Explicit Cancel / Done — unlike the name field,
-/// a wheel spin is not itself a commit — plus an immediate Clear when a value is already stored.
+/// Pushed from the profile date-of-birth row. A wheel spin is not itself a commit — Done writes,
+/// the system back button / swipe discards. Clear is immediate when a value was already stored.
 struct DateOfBirthEditView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.dismiss) private var dismiss
@@ -44,11 +44,7 @@ struct DateOfBirthEditView: View {
         }
         .navigationTitle("Profile.DateOfBirth.Title")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Common.Cancel") { dismiss() }
-            }
             ToolbarItem(placement: .confirmationAction) {
                 ConfirmButton("Common.Done", isEnabled: canSave, action: save)
             }
