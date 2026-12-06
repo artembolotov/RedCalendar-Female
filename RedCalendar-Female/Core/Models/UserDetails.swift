@@ -95,16 +95,17 @@ extension UserDetails {
     /// From the local `user_profile` row (SYNC.md §3.1, §12 item 6). `nil` until the row has a
     /// `user_id`, which a sync run writes along with the profile it pulled (§5.1 step 7) — so
     /// before the first successful run there is simply nothing in the table.
+    ///
+    /// Assigned field-by-field rather than through the memberwise init: `dateOfBirth` has a
+    /// default (`= nil`), so it is not a memberwise parameter and cannot be passed by name.
     init?(_ record: UserProfileRecord) {
         guard let userId = record.userId else { return nil }
-        self.init(
-            userId: userId,
-            name: record.name,
-            email: record.email,
-            phoneNumber: record.phoneNumber,
-            dateOfBirth: record.dateOfBirth,
-            settings: record.settings
-        )
+        self.userId = userId
+        self.name = record.name
+        self.email = record.email
+        self.phoneNumber = record.phoneNumber
+        self.dateOfBirth = record.dateOfBirth
+        self.settings = record.settings
     }
 }
 
