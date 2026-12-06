@@ -3202,6 +3202,86 @@
         }
       }
     },
+    "Profile.DateOfBirth.Clear" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить"
+          }
+        }
+      }
+    },
+    "Profile.DateOfBirth.Footer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needed to show age-appropriate tips and features. You can leave it blank — the basic calendar still works."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нужна, чтобы показывать подходящие советы и функции по возрасту. Можно не указывать — базовый календарь останется."
+          }
+        }
+      }
+    },
+    "Profile.DateOfBirth.Privacy.Button" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy Policy"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Политика конфиденциальности"
+          }
+        }
+      }
+    },
+    "Profile.DateOfBirth.Title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Date of birth"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дата рождения"
+          }
+        }
+      }
+    },
+    "Profile.DateOfBirth.Unset" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не указана"
+          }
+        }
+      }
+    },
     "Profile.DeleteAccount.Button" : {
       "localizations" : {
         "en" : {
@@ -4574,6 +4654,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Отметка начала месячных не сохранилась. Попробуйте ещё раз."
+          }
+        }
+      }
+    },
+    "WriteError.ProfileDateOfBirth" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your date of birth wasn't saved. Please try again."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дата рождения не сохранилась. Попробуйте ещё раз."
           }
         }
       }

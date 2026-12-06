@@ -31,13 +31,13 @@ protocol DatabaseServiceProtocol: Sendable {
     /// the server last sent and stamped dirty in the same transaction, exactly as `upsert` stamps
     /// a day table.
     ///
-    /// It is, with `updateNotificationsMuted` and `updateName` below, one of the only three local
-    /// writers of `user_profile`, and therefore one of the only three things that can create the
-    /// row outside a pull: nothing but a sync run wrote it before any of them existed (§3.1), so a
-    /// user who edits their cycle length before the first run lands has no row to edit. What it
-    /// creates carries `sync_state`'s owner if there is one and no identity at all if there is not
-    /// — `user_id`, `email` and `phone_number` are the server's to fill in (§4.4), and the next
-    /// pull does exactly that.
+    /// It is, with `updateNotificationsMuted`, `updateName` and `updateDateOfBirth` below, one of
+    /// the only local writers of `user_profile`, and therefore one of the only things that can
+    /// create the row outside a pull: nothing but a sync run wrote it before any of them existed
+    /// (§3.1), so a user who edits their cycle length before the first run lands has no row to
+    /// edit. What it creates carries `sync_state`'s owner if there is one and no identity at all
+    /// if there is not — `user_id`, `email` and `phone_number` are the server's to fill in (§4.4),
+    /// and the next pull does exactly that.
     ///
     /// Answers whether the row actually changed. The merge is the only place that can tell — it
     /// compares inside the transaction that would do the writing — and the automatic forecast
@@ -89,6 +89,11 @@ protocol DatabaseServiceProtocol: Sendable {
     /// Like `updateCycleSettings`, it may create the row: a user who edits their name before the
     /// first sync run lands has none to edit yet.
     func updateName(_ name: String?) async throws
+
+    /// Same shape as `updateName` for the optional date of birth (ISO `YYYY-MM-DD`). `nil` clears
+    /// it; stamps `dateOfBirthDirtySeq` so a push never claims a DOB edit from a settings- or
+    /// name-only dirty row.
+    func updateDateOfBirth(_ dateOfBirth: String?) async throws
 
     // Sync (SYNC.md §5.1)
     //

@@ -181,6 +181,10 @@ enum DataAction: Sendable {
     /// than treating an empty string as a value.
     case setName(String?)
 
+    /// Optional date of birth (ISO `YYYY-MM-DD`). Same debounce as `setName`; `nil` clears it.
+    /// The calendar never requires this — it only feeds `AgeAccessLevel` for future age-gated UI.
+    case setDateOfBirth(String?)
+
     // The catalogue the day's tags are chosen from
     /// Carried whole rather than as a name and a category: the reducer puts this exact record
     /// into `userTags` on the way past and the middleware writes this exact record to the disk,

@@ -13,6 +13,9 @@ struct UserDetails: Codable, Equatable {
     let name: String?           // User name
     let email: String?          // User email
     let phoneNumber: String?    // User phone number
+    /// ISO `YYYY-MM-DD`, or `nil` when the person has not set one. Optional — the calendar never
+    /// requires it; `AgeAccessLevel` is derived from this at the point of use.
+    let dateOfBirth: String?
     let settings: UserSettings? // User settings (JSONB from database)
 
     // Convenience computed property for API compatibility
@@ -23,7 +26,26 @@ struct UserDetails: Codable, Equatable {
         case name
         case email
         case phoneNumber = "phone_number"
+        case dateOfBirth = "date_of_birth"
         case settings
+    }
+
+    /// Explicit so `dateOfBirth` can default to `nil` without a stored-property default — a `let`
+    /// with `= nil` is already initialized, and the convenience inits below could not assign it.
+    init(
+        userId: String,
+        name: String? = nil,
+        email: String? = nil,
+        phoneNumber: String? = nil,
+        dateOfBirth: String? = nil,
+        settings: UserSettings? = nil
+    ) {
+        self.userId = userId
+        self.name = name
+        self.email = email
+        self.phoneNumber = phoneNumber
+        self.dateOfBirth = dateOfBirth
+        self.settings = settings
     }
 }
 
@@ -70,20 +92,19 @@ extension UserDetails {
     
     /// Initialize from API response data
     init(from apiUser: APIUserInfo) {
-        self.userId = apiUser.id
-        self.name = apiUser.name
-        self.email = apiUser.email
-        self.phoneNumber = apiUser.phoneNumber
-        self.settings = apiUser.settings
+        self.init(
+            userId: apiUser.id,
+            name: apiUser.name,
+            email: apiUser.email,
+            phoneNumber: apiUser.phoneNumber,
+            dateOfBirth: apiUser.dateOfBirth,
+            settings: apiUser.settings
+        )
     }
 
     /// Initialize with minimal data (for migration/legacy)
     init(userId: String) {
-        self.userId = userId
-        self.name = nil
-        self.email = nil
-        self.phoneNumber = nil
-        self.settings = nil
+        self.init(userId: userId, name: nil, email: nil, phoneNumber: nil, dateOfBirth: nil, settings: nil)
     }
 
     /// From the local `user_profile` row (SYNC.md §3.1, §12 item 6). `nil` until the row has a
@@ -96,6 +117,7 @@ extension UserDetails {
             name: record.name,
             email: record.email,
             phoneNumber: record.phoneNumber,
+            dateOfBirth: record.dateOfBirth,
             settings: record.settings
         )
     }

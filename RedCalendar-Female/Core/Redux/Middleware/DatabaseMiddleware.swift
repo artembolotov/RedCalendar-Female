@@ -236,6 +236,11 @@ final class DatabaseMiddleware {
                     try await dbService.updateName(name)
                 }
 
+            case .setDateOfBirth(let dateOfBirth):
+                await write(.profileDateOfBirth, dispatch: dispatch) {
+                    try await dbService.updateDateOfBirth(dateOfBirth)
+                }
+
             case .createUserTag(let tag):
                 await write(.userTag, dispatch: dispatch) { try await dbService.upsert([tag]) }
 
@@ -629,7 +634,7 @@ final class DatabaseMiddleware {
             case .userTag:
                 await reloadUserTags(dispatch: dispatch)
             case .periodStart, .periodEnd, .flowLevel, .ovulation, .cycleSettings,
-                 .notificationSettings, .profileName:
+                 .notificationSettings, .profileName, .profileDateOfBirth:
                 break
             }
         }
