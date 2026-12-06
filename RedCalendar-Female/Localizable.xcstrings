@@ -3202,18 +3202,18 @@
         }
       }
     },
-    "Profile.DateOfBirth.Clear" : {
+    "Profile.DateOfBirth.Delete" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Clear"
+            "value" : "Delete birthday"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Очистить"
+            "value" : "Удалить день рождения"
           }
         }
       }
@@ -3229,7 +3229,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нужна, чтобы показывать подходящие советы и функции по возрасту. Можно не указывать — базовый календарь останется."
+            "value" : "Нужен, чтобы показывать подходящие советы и функции по возрасту. Можно не указывать — базовый календарь останется."
           }
         }
       }
@@ -3239,13 +3239,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Date of birth"
+            "value" : "Birthday"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Дата рождения"
+            "value" : "День рождения"
           }
         }
       }
@@ -3261,7 +3261,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не указана"
+            "value" : "Не указан"
           }
         }
       }
@@ -4647,13 +4647,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your date of birth wasn't saved. Please try again."
+            "value" : "Your birthday wasn't saved. Please try again."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Дата рождения не сохранилась. Попробуйте ещё раз."
+            "value" : "День рождения не сохранился. Попробуйте ещё раз."
           }
         }
       }

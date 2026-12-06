@@ -38,7 +38,7 @@ struct DateOfBirthEditView: View {
 
             if hadStoredValueOnOpen {
                 Section {
-                    Button("Profile.DateOfBirth.Clear", role: .destructive, action: clear)
+                    Button("Profile.DateOfBirth.Delete", role: .destructive, action: clear)
                 }
             }
         }
