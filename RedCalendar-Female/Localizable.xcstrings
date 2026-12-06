@@ -3207,7 +3207,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Delete birthday"
+            "value" : "Delete date of birth"
           }
         },
         "ru" : {
@@ -3239,7 +3239,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Birthday"
+            "value" : "Date of birth"
           }
         },
         "ru" : {
@@ -4647,7 +4647,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your birthday wasn't saved. Please try again."
+            "value" : "Your date of birth wasn't saved. Please try again."
           }
         },
         "ru" : {
