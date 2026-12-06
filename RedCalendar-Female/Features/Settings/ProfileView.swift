@@ -124,14 +124,7 @@ struct ProfileView: View {
         // No close button to commit from — this is a push, not a sheet — so `onDisappear` (the
         // swipe-back included) is the only safety net for a tap that fell inside the debounce
         // window, for all three drafts below.
-        .onDisappear {
-            commitDrafts()
-            // Leaving without picking anything puts the «Не указана» row back.
-            if store.state.userProfile?.dateOfBirth == nil, draftDateOfBirth == nil {
-                isEditingDateOfBirth = false
-                dateOfBirthPickerBaseline = nil
-            }
-        }
+        .onDisappear(perform: handleDisappear)
         .task(id: draftName) { await commitAfterPause() }
         .task(id: draftCycleLength) { await commitAfterPause() }
         .task(id: draftPeriodLength) { await commitAfterPause() }
@@ -146,34 +139,12 @@ struct ProfileView: View {
         // recorded cycles (`CycleForecast`), which a pull from another device can land at any
         // moment this screen is open. A draft equal to what is already stored would then hide the
         // new value here and `onDisappear` would commit the old one back over it.
-        .onChange(of: store.state.cycleSettings) { settings in
-            if draftCycleLength == settings.cycleLength { draftCycleLength = nil }
-            if draftPeriodLength == settings.periodLength { draftPeriodLength = nil }
-            if draftAutoConfirmPreviousCycle == settings.autoConfirmPreviousCycle {
-                draftAutoConfirmPreviousCycle = nil
-            }
-        }
+        .onChange(of: store.state.cycleSettings, perform: clearMatchingCycleDrafts)
         // The same for the name, whose other writer is the same pull. Trimmed on both sides of
         // the comparison, and against `""` for the cleared name, so it matches what
         // `commitDrafts` actually sent.
-        .onChange(of: store.state.userProfile?.name) { name in
-            guard let draft = draftName else { return }
-            if draft.trimmingCharacters(in: .whitespacesAndNewlines) == (name ?? "") { draftName = nil }
-        }
-        .onChange(of: store.state.userProfile?.dateOfBirth) { stored in
-            guard let draft = draftDateOfBirth else {
-                if stored == nil {
-                    isEditingDateOfBirth = false
-                    dateOfBirthPickerBaseline = nil
-                }
-                return
-            }
-            if DateOfBirth.string(from: draft) == stored {
-                draftDateOfBirth = nil
-                dateOfBirthPickerBaseline = stored.flatMap(DateOfBirth.date(from:))
-                isEditingDateOfBirth = stored != nil
-            }
-        }
+        .onChange(of: store.state.userProfile?.name, perform: clearMatchingNameDraft)
+        .onChange(of: store.state.userProfile?.dateOfBirth, perform: handleStoredDateOfBirthChange)
         .sheet(isPresented: $isPresentingDeleteAccount) {
             DeleteAccountSheet()
         }
@@ -184,22 +155,13 @@ struct ProfileView: View {
     // MARK: - Private Views
 
     /// Optional. Shows «Не указана» until the person opens the picker; clearing puts that row
-    /// back. The calendar does not need a DOB — the footer says so, and `AgeAccessLevel` stays
+    /// back. Wheel style (day / month / year drums) matches the usual birthday editor pattern.
+    /// The calendar does not need a DOB — the footer says so, and `AgeAccessLevel` stays
     /// `.unknown` without one.
     private var dateOfBirthSection: some View {
         Section {
             if showsDateOfBirthEditor {
-                DatePicker(
-                    selection: dateOfBirthBinding,
-                    in: DateOfBirth.selectableRange(),
-                    displayedComponents: .date
-                ) {
-                    Text("Profile.DateOfBirth.Title")
-                }
-                // UTC so the wheel's civil days match `selectableRange` / the API's today.
-                .environment(\.calendar, DateOfBirth.utcCalendar)
-                .environment(\.timeZone, TimeZone(secondsFromGMT: 0)!)
-
+                dateOfBirthWheel
                 if showsDateOfBirthClear {
                     Button("Profile.DateOfBirth.Clear", role: .destructive) {
                         clearDateOfBirth()
@@ -218,6 +180,10 @@ struct ProfileView: View {
                     }
                 }
             }
+        } header: {
+            if showsDateOfBirthEditor {
+                Text("Profile.DateOfBirth.Title")
+            }
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Profile.DateOfBirth.Footer")
@@ -227,6 +193,21 @@ struct ProfileView: View {
             }
             .font(.footnote)
         }
+    }
+
+    /// Day / month / year drums (Telegram-style), not the compact calendar popover.
+    private var dateOfBirthWheel: some View {
+        DatePicker(
+            "",
+            selection: dateOfBirthBinding,
+            in: DateOfBirth.selectableRange(),
+            displayedComponents: .date
+        )
+        .datePickerStyle(.wheel)
+        .labelsHidden()
+        // UTC so the drums' civil days match `selectableRange` / the API's today.
+        .environment(\.calendar, DateOfBirth.utcCalendar)
+        .environment(\.timeZone, TimeZone(secondsFromGMT: 0)!)
     }
 
     // The two values the calendar predicts with. Ported from `SettingsView` verbatim — same
@@ -397,6 +378,45 @@ struct ProfileView: View {
         isEditingDateOfBirth = false
         if store.state.userProfile?.dateOfBirth != nil {
             store.send(.data(.setDateOfBirth(nil)))
+        }
+    }
+
+    private func handleDisappear() {
+        commitDrafts()
+        // Leaving without picking anything puts the «Не указана» row back.
+        if store.state.userProfile?.dateOfBirth == nil, draftDateOfBirth == nil {
+            isEditingDateOfBirth = false
+            dateOfBirthPickerBaseline = nil
+        }
+    }
+
+    private func clearMatchingCycleDrafts(_ settings: ResolvedCycleSettings) {
+        if draftCycleLength == settings.cycleLength { draftCycleLength = nil }
+        if draftPeriodLength == settings.periodLength { draftPeriodLength = nil }
+        if draftAutoConfirmPreviousCycle == settings.autoConfirmPreviousCycle {
+            draftAutoConfirmPreviousCycle = nil
+        }
+    }
+
+    private func clearMatchingNameDraft(_ name: String?) {
+        guard let draft = draftName else { return }
+        if draft.trimmingCharacters(in: .whitespacesAndNewlines) == (name ?? "") {
+            draftName = nil
+        }
+    }
+
+    private func handleStoredDateOfBirthChange(_ stored: String?) {
+        guard let draft = draftDateOfBirth else {
+            if stored == nil {
+                isEditingDateOfBirth = false
+                dateOfBirthPickerBaseline = nil
+            }
+            return
+        }
+        if DateOfBirth.string(from: draft) == stored {
+            draftDateOfBirth = nil
+            dateOfBirthPickerBaseline = stored.flatMap(DateOfBirth.date(from:))
+            isEditingDateOfBirth = stored != nil
         }
     }
 
