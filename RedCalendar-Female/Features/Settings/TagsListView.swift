@@ -92,7 +92,7 @@ struct TagsListView: View {
                     .fill(Color.tagColor(for: tag.category))
                     .frame(width: swatchSize, height: swatchSize)
 
-                Text(tag.name ?? "")
+                Text(verbatim: tag.name ?? "")
                     .foregroundColor(.primary)
 
                 Spacer()
