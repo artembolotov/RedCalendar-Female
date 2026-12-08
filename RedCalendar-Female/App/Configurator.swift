@@ -27,6 +27,7 @@ final class Configurator {
         registerPushPermissionsService()
         registerTapticFeedbackService()
         registerAppearanceService()
+        registerAppConfigService()
         registerNotificationDelegate()
     }
     
@@ -69,6 +70,11 @@ final class Configurator {
     private func registerAppearanceService() {
         let appearanceService: AppearanceServiceProtocol = AppearanceService()
         ServiceLocator.shared.addService(AppearanceServiceProtocol.self, service: appearanceService)
+    }
+
+    private func registerAppConfigService() {
+        let appConfigService: AppConfigServiceProtocol = AppConfigService()
+        ServiceLocator.shared.addService(AppConfigServiceProtocol.self, service: appConfigService)
     }
 
     // Not a `ServiceLocator` registration — `NotificationDelegate` has no protocol and nothing

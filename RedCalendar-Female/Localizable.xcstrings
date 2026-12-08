@@ -2094,6 +2094,22 @@
         }
       }
     },
+    "HomeMenu.Tips.Button" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tips"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Советы"
+          }
+        }
+      }
+    },
     "Migration.AccountDeleted.Button" : {
       "localizations" : {
         "en" : {

@@ -46,6 +46,8 @@ protocol APIServiceProtocol: Sendable {
     func fetchConsentVersion() async throws -> ConsentResponse
     /// Accepts `version` on behalf of the account this session belongs to (§21.5). Idempotent.
     func acceptConsent(deviceId: String, version: Int) async throws -> ConsentResponse
+    /// Public hosting config (`GET /config`). No session. Empty `tips_url` means Tips stays hidden.
+    func fetchAppConfig() async throws -> AppConfigResponse
 }
 
 // MARK: - Request Models
@@ -330,6 +332,22 @@ struct ConsentResponse: Codable {
 
     struct ConsentData: Codable {
         let version: Int
+    }
+}
+
+/// The answer to `GET /config`. Hosting configuration, not account data: empty `tipsUrl` hides Tips.
+struct AppConfigResponse: Codable {
+    let success: Bool
+    let data: AppConfigData?
+    let message: String?
+    let timestamp: String
+
+    struct AppConfigData: Codable {
+        let tipsUrl: String
+
+        enum CodingKeys: String, CodingKey {
+            case tipsUrl = "tips_url"
+        }
     }
 }
 
@@ -741,6 +759,23 @@ final class APIService: APIServiceProtocol, Sendable {
         try validateHTTPResponse(response, data: data)
 
         return try JSONDecoder().decode(ConsentResponse.self, from: data)
+    }
+
+    /// Same `Cache-Control: no-store` as consent: HTTP cache must not keep an empty `tips_url`
+    /// after the operator turns Tips on (or the reverse). The app's own TTL cache lives elsewhere.
+    func fetchAppConfig() async throws -> AppConfigResponse {
+        let url = URL(string: "\(baseURL)/config")!
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        addLanguageHeaders(to: &request)
+
+        let (data, response) = try await performRequest(request)
+
+        try validateHTTPResponse(response, data: data)
+
+        return try JSONDecoder().decode(AppConfigResponse.self, from: data)
     }
 
     func acceptConsent(deviceId: String, version: Int) async throws -> ConsentResponse {

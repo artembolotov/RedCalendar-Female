@@ -36,6 +36,7 @@ struct RedCalendarApp: App {
                         store.send(.calendar(.updateToday))
                         store.send(.push(.checkPermissionState))
                         store.send(.retryFailedTasks)
+                        store.send(.appConfig(.refreshIfNeeded))
 
                         clearNotifications()
                     }

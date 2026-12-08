@@ -19,6 +19,9 @@ struct AppState: Equatable, Sendable {
     // Seeded with the fallback rather than the stored value: the store is built before any
     // service is reachable, so `.checkAccentTheme` replaces this on launch.
     var accentTheme: AccentTheme = .fallback
+    /// Last known `tips_url` from `GET /config`. Empty hides Tips. Seeded empty until
+    /// `.appConfig(.loadCached)` reads UserDefaults on launch — same reason as `accentTheme`.
+    var tipsUrl: String = ""
     // The identity half of the one `user_profile` row (SYNC.md §3.1), observed independently of
     // `authState`. It stays `nil` until the row carries a `user_id`, which is the server's to
     // write: a sync run puts it there (§5.1 step 7), and a row created locally by a settings edit

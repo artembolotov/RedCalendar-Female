@@ -155,6 +155,14 @@ struct Constants {
         static let indicatorAppearDelayNanoseconds: UInt64 = 700_000_000
     }
 
+    struct AppConfig {
+        /// How long a successful `GET /config` answer is trusted before the next foreground or
+        /// launch asks again. Hosting config changes rarely; an hour is short enough that turning
+        /// Tips on or off is noticed the same day, and long enough that returning to the app does
+        /// not cost a request every time.
+        static let refreshInterval: TimeInterval = 60 * 60
+    }
+
     struct Cycle {
         static let minCycleLength = 20
         static let maxCycleLength = 90

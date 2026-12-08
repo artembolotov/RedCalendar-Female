@@ -21,6 +21,7 @@ func combineAppMiddlewares() -> [Middleware] {
         },
         analyticsMiddleware,
         appearanceMiddleware,
+        appConfigMiddleware,
         feedbackMiddleware,
         // The closure stays, but it is no longer the hop onto the main actor — `Middleware` is
         // `@MainActor` now, so there is no hop left to make. It is here because

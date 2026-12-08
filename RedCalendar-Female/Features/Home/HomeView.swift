@@ -133,6 +133,7 @@ struct HomeView: View {
                     .modifier(HomeToolbar(
                         syncState: store.state.syncState,
                         accent: store.state.accentTheme.accent,
+                        tipsUrl: store.state.tipsUrl,
                         onRetry: { store.send(.sync(.requested(.retry))) },
                         syncIndicatorVisible: $syncIndicatorVisible,
                         menuSheet: $menuSheet
@@ -297,6 +298,7 @@ struct HomeView: View {
 private struct HomeToolbar: ViewModifier {
     let syncState: SyncState
     let accent: Color
+    let tipsUrl: String
     let onRetry: () -> Void
     @Binding var syncIndicatorVisible: Bool
     @Binding var menuSheet: HomeMenuSheet?
@@ -316,6 +318,7 @@ private struct HomeToolbar: ViewModifier {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     HomeMenuView(
                         accent: accent,
+                        tipsUrl: tipsUrl,
                         presentedSheet: $menuSheet
                     )
                 }
@@ -333,6 +336,7 @@ private struct HomeToolbar: ViewModifier {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     HomeMenuView(
                         accent: accent,
+                        tipsUrl: tipsUrl,
                         presentedSheet: $menuSheet
                     )
                 }

@@ -33,11 +33,17 @@ struct HomeMenuView: View {
     // wrong colour.
     let accent: Color
 
+    /// From `GET /config` via `AppState.tipsUrl`. Empty hides the Tips row; a non-empty HTTPS
+    /// value is what a later WebView will open. Passed in for the same toolbar reason as `accent`.
+    let tipsUrl: String
+
     // Owned by `HomeView`, not here, for the same reason: a pending "add your email" notification
     // tap (SYNC.md §20's engagement pushes) has to be able to open Settings from outside, and
     // that needs `store` — which this view cannot read reliably. `HomeView` can, and does it from
     // `openSettingsIfEmailPending()`; the menu's own buttons set it here.
     @Binding var presentedSheet: HomeMenuSheet?
+
+    @Environment(\.openURL) private var openURL
 
     // What iOS 26 gives a toolbar button on its own. Matched by eye rather than derived —
     // there is no public metric for it, and it only has to read as the same control.
@@ -118,6 +124,16 @@ struct HomeMenuView: View {
                 presentedSheet = .statistics
             }) {
                 Label("HomeMenu.Statistics.Button", systemImage: "chart.bar")
+            }
+
+            // Placeholder until the in-app Tips surface exists: open the configured URL. The
+            // row itself is the load-bearing part of this change — empty `tipsUrl` hides it.
+            // Same HTTPS-or-empty rule as `AppConfigService.normalizeTipsUrl` / the server.
+            let normalizedTips = AppConfigService.normalizeTipsUrl(tipsUrl)
+            if let tips = URL(string: normalizedTips), !normalizedTips.isEmpty {
+                Button(action: { openURL(tips) }) {
+                    Label("HomeMenu.Tips.Button", systemImage: "lightbulb")
+                }
             }
 
             if #available(iOS 16.0, *) {

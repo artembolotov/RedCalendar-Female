@@ -319,6 +319,16 @@ func appReducer(state: AppState, action: AppAction) -> AppState {
             state.accentTheme = theme
         }
 
+    case .appConfig(let appConfigAction):
+        switch appConfigAction {
+
+        case .loadCached, .refreshIfNeeded:
+            break
+
+        case .updated(let tipsUrl):
+            state.tipsUrl = tipsUrl
+        }
+
     case .consent(let consentAction):
         switch consentAction {
 

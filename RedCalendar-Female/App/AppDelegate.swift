@@ -27,6 +27,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         AppStore.shared.send(.auth(.check))
         AppStore.shared.send(.analytics(.checkStatus))
         AppStore.shared.send(.appearance(.checkAccentTheme))
+        AppStore.shared.send(.appConfig(.loadCached))
+        AppStore.shared.send(.appConfig(.refreshIfNeeded))
 
         // Nothing sets `UIWindow.appearance().tintColor` here, deliberately: this runs before the
         // stored theme has been read, and an appearance proxy set once at launch cannot follow a
