@@ -46,9 +46,11 @@ protocol APIServiceProtocol: Sendable {
     func fetchConsentVersion() async throws -> ConsentResponse
     /// Accepts `version` on behalf of the account this session belongs to (§21.5). Idempotent.
     func acceptConsent(deviceId: String, version: Int) async throws -> ConsentResponse
-    /// Public hosting config (`GET /config`). No session. Empty `tips_url` means Tips stays hidden.
+    /// Public hosting config (`GET /config`). No session. Empty `tips_url` (tips site base)
+    /// means Tips stays hidden.
     func fetchAppConfig() async throws -> AppConfigResponse
 }
+
 
 // MARK: - Request Models
 struct MigrateUserRequest: Codable {
@@ -335,7 +337,8 @@ struct ConsentResponse: Codable {
     }
 }
 
-/// The answer to `GET /config`. Hosting configuration, not account data: empty `tipsUrl` hides Tips.
+/// The answer to `GET /config`. Hosting configuration, not account data: empty `tipsBaseUrl`
+/// hides Tips; a non-empty value is the root for `/{locale}/{girls|adult}/`.
 struct AppConfigResponse: Codable {
     let success: Bool
     let data: AppConfigData?
@@ -343,10 +346,12 @@ struct AppConfigResponse: Codable {
     let timestamp: String
 
     struct AppConfigData: Codable {
-        let tipsUrl: String
+        /// Tips site root from hosting `TIPS_URL` (not a finished section page). Wire key stays
+        /// `tips_url`; the Swift name is the base the app appends locale/audience under.
+        let tipsBaseUrl: String
 
         enum CodingKeys: String, CodingKey {
-            case tipsUrl = "tips_url"
+            case tipsBaseUrl = "tips_url"
         }
     }
 }
@@ -761,8 +766,9 @@ final class APIService: APIServiceProtocol, Sendable {
         return try JSONDecoder().decode(ConsentResponse.self, from: data)
     }
 
-    /// Same `Cache-Control: no-store` as consent: HTTP cache must not keep an empty `tips_url`
+    /// Same `Cache-Control: no-store` as consent: HTTP cache must not keep an empty tips base
     /// after the operator turns Tips on (or the reverse). The app's own TTL cache lives elsewhere.
+
     func fetchAppConfig() async throws -> AppConfigResponse {
         let url = URL(string: "\(baseURL)/config")!
 

@@ -9,6 +9,15 @@ enum AgeAccessLevel: Equatable, Sendable {
     case under18
     case adult18Plus
 
+    /// Tips-site path segment for this age (`girls` / `adult`), or `nil` when DOB is unknown.
+    var tipsAudiencePath: String? {
+        switch self {
+        case .unknown: return nil
+        case .under18: return "girls"
+        case .adult18Plus: return "adult"
+        }
+    }
+
     /// `dateOfBirth` is the profile's ISO `YYYY-MM-DD`, or `nil` when unset.
     /// Age uses the caller's calendar + `Daystamp.today` (local civil day), not UTC — gating is
     /// "how old am I where I am". Wire validation uses `DateOfBirth.utcCalendar` separately.

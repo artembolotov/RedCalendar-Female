@@ -100,7 +100,7 @@ enum ScreenshotMode {
         let sheet: HomeMenuSheet
         switch scene {
         case .statistics: sheet = .statistics
-        case .settings: sheet = .settings(openingOnEmail: false)
+        case .settings: sheet = .settings(.list)
         default: return nil
         }
         try? await Task.sleep(nanoseconds: 1_500_000_000)

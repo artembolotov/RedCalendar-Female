@@ -11,7 +11,7 @@ private enum AppConfigFetchGate {
     static var inFlight = false
 }
 
-/// Public hosting config (`GET /config`): load the cache from disk, refresh when the TTL expires.
+/// Public hosting config (`GET /config` tips site base): load the cache, refresh when TTL expires.
 ///
 /// Owns the `appConfig` domain, so the inner switch is exhaustive. The network call runs in its
 /// own `Task` — the store's effect queue is serial and must not wait on TLS.
@@ -26,7 +26,9 @@ let appConfigMiddleware: Middleware = { state, action, dispatch in
     case .loadCached:
         // Normalise again here: the service getter does the same, but an alternate
         // `AppConfigServiceProtocol` must not be able to push a non-HTTPS URL into state.
-        dispatch(.appConfig(.updated(tipsUrl: AppConfigService.normalizeTipsUrl(appConfig.tipsUrl))))
+        dispatch(.appConfig(.updated(
+            tipsBaseUrl: AppConfigService.normalizeTipsBaseUrl(appConfig.tipsBaseUrl)
+        )))
 
     case .refreshIfNeeded:
         guard appConfig.needsRefresh(interval: Constants.AppConfig.refreshInterval, now: Date()) else {
@@ -45,10 +47,10 @@ let appConfigMiddleware: Middleware = { state, action, dispatch in
                     throw APIServiceError.serverError(response.message ?? "App config unavailable")
                 }
 
-                let tipsUrl = AppConfigService.normalizeTipsUrl(data.tipsUrl)
+                let tipsBaseUrl = AppConfigService.normalizeTipsBaseUrl(data.tipsBaseUrl)
                 let fetchedAt = Date()
-                appConfig.setTipsUrl(tipsUrl, fetchedAt: fetchedAt)
-                dispatch(.appConfig(.updated(tipsUrl: tipsUrl)))
+                appConfig.setTipsBaseUrl(tipsBaseUrl, fetchedAt: fetchedAt)
+                dispatch(.appConfig(.updated(tipsBaseUrl: tipsBaseUrl)))
 
             } catch {
                 // Keep the previous cache: a failed refresh must not hide Tips that was already on,

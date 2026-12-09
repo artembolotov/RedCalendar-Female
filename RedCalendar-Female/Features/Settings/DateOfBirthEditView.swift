@@ -5,6 +5,24 @@
 
 import SwiftUI
 
+/// Value-based push target for `DateOfBirthEditView` inside a `NavigationStack` (Tips age deep link).
+enum DateOfBirthEditorRoute: Hashable {
+    case editor
+}
+
+private enum DateOfBirthStackRoutingKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// When true, the profile DOB row uses `NavigationLink(value:)` so it shares the stack path
+    /// with the Tips age deep link instead of a destination-based `NavigationLink`.
+    var dateOfBirthStackRouting: Bool {
+        get { self[DateOfBirthStackRoutingKey.self] }
+        set { self[DateOfBirthStackRoutingKey.self] = newValue }
+    }
+}
+
 /// Pushed from the profile date-of-birth row. A wheel spin is not itself a commit — Done writes,
 /// the system back button / swipe discards. Clear is immediate when a value was already stored.
 struct DateOfBirthEditView: View {
@@ -24,12 +42,15 @@ struct DateOfBirthEditView: View {
     var body: some View {
         Form {
             Section {
+                // Trailing-label form — not `DatePicker("", …)`. The title overload takes
+                // LocalizedStringKey, so Xcode extracts `""` into the catalog on every build.
                 DatePicker(
-                    "",
                     selection: $selectedDate,
                     in: DateOfBirth.selectableRange(),
                     displayedComponents: .date
-                )
+                ) {
+                    EmptyView()
+                }
                 .datePickerStyle(.wheel)
                 .labelsHidden()
                 .environment(\.calendar, DateOfBirth.utcCalendar)

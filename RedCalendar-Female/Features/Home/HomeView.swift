@@ -32,6 +32,9 @@ struct HomeView: View {
     // other in both directions. `openSettingsIfEmailPending()` is a one-way nudge instead — it
     // opens Settings, and never closes it.
     @State private var menuSheet: HomeMenuSheet?
+    // Tips age prompt: owned here (not in the toolbar `Menu`) so presenting while the menu
+    // dismisses is not dropped. `HomeMenuView` only flips the flag, deferred one run-loop.
+    @State private var isTipsAgeRequiredAlertPresented = false
 
     var body: some View {
         NavigationView {
@@ -133,10 +136,12 @@ struct HomeView: View {
                     .modifier(HomeToolbar(
                         syncState: store.state.syncState,
                         accent: store.state.accentTheme.accent,
-                        tipsUrl: store.state.tipsUrl,
+                        tipsBaseUrl: store.state.tipsBaseUrl,
+                        dateOfBirth: store.state.userProfile?.dateOfBirth,
                         onRetry: { store.send(.sync(.requested(.retry))) },
                         syncIndicatorVisible: $syncIndicatorVisible,
-                        menuSheet: $menuSheet
+                        menuSheet: $menuSheet,
+                        isTipsAgeRequiredAlertPresented: $isTipsAgeRequiredAlertPresented
                     ))
                     // Otherwise the bar's own background sits on top of the calendar's band
                     // and there is nothing left to see through.
@@ -180,6 +185,21 @@ struct HomeView: View {
                 } message: { failure in
                     Text(failure.failureMessage)
                 }
+                .alert(
+                    "HomeMenu.Tips.AgeRequired.Title",
+                    isPresented: $isTipsAgeRequiredAlertPresented
+                ) {
+                    Button("HomeMenu.Tips.AgeRequired.GoToProfile") {
+                        // Same defer as the Menu→alert path: presenting a sheet in the alert's
+                        // dismiss transaction is what SwiftUI often drops.
+                        DispatchQueue.main.async {
+                            menuSheet = .settings(.dateOfBirth)
+                        }
+                    }
+                    Button("Common.Cancel", role: .cancel) {}
+                } message: {
+                    Text("HomeMenu.Tips.AgeRequired.Message")
+                }
                 // Covers both orderings a notification tap can arrive in. A cold launch typically
                 // has `AppState.emailBinding` already set by the time this view first appears —
                 // the tap reaches `NotificationDelegate` before `AuthMiddleware.check` resolves and
@@ -197,9 +217,9 @@ struct HomeView: View {
     /// down to `EmailBindingView`. The menu's sheets are local `@State` with no Redux state of their
     /// own, so this asks the question the email sheet itself answers to — is
     /// `AppState.emailBinding` non-nil — and uses the answer both to decide whether to open
-    /// Settings at all and, once, what it opens to (`openingOnEmail` — see `HomeMenuSheet` for why
-    /// that has to be captured here rather than read live by `HomeMenuView`). Statistics, if it was
-    /// up, is replaced rather than stacked under — and so is anything else presented over this
+    /// Settings at all and, once, what it opens to (`.settings(.email)` — see `HomeMenuSheet` for
+    /// why that has to be captured here rather than read live by `HomeMenuView`). Statistics, if it
+    /// was up, is replaced rather than stacked under — and so is anything else presented over this
     /// screen, the share sheet included (`dismissPresentedScreens`). `SettingsView`'s own
     /// `NavigationLink` to `ProfileView` is never touched programmatically — every push through it
     /// is still a real tap — so there is nothing here that can reproduce the double-`onAppear` a
@@ -216,7 +236,7 @@ struct HomeView: View {
         guard store.state.emailBinding != nil else { return }
         if case .settings = menuSheet { return }
         UIApplication.shared.dismissPresentedScreens {
-            menuSheet = .settings(openingOnEmail: true)
+            menuSheet = .settings(.email)
         }
     }
 
@@ -298,10 +318,12 @@ struct HomeView: View {
 private struct HomeToolbar: ViewModifier {
     let syncState: SyncState
     let accent: Color
-    let tipsUrl: String
+    let tipsBaseUrl: String
+    let dateOfBirth: String?
     let onRetry: () -> Void
     @Binding var syncIndicatorVisible: Bool
     @Binding var menuSheet: HomeMenuSheet?
+    @Binding var isTipsAgeRequiredAlertPresented: Bool
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
@@ -318,8 +340,10 @@ private struct HomeToolbar: ViewModifier {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     HomeMenuView(
                         accent: accent,
-                        tipsUrl: tipsUrl,
-                        presentedSheet: $menuSheet
+                        tipsBaseUrl: tipsBaseUrl,
+                        dateOfBirth: dateOfBirth,
+                        presentedSheet: $menuSheet,
+                        isTipsAgeRequiredAlertPresented: $isTipsAgeRequiredAlertPresented
                     )
                 }
             }
@@ -336,8 +360,10 @@ private struct HomeToolbar: ViewModifier {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     HomeMenuView(
                         accent: accent,
-                        tipsUrl: tipsUrl,
-                        presentedSheet: $menuSheet
+                        tipsBaseUrl: tipsBaseUrl,
+                        dateOfBirth: dateOfBirth,
+                        presentedSheet: $menuSheet,
+                        isTipsAgeRequiredAlertPresented: $isTipsAgeRequiredAlertPresented
                     )
                 }
             }

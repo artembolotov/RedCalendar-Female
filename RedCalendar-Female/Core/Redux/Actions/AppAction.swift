@@ -283,17 +283,18 @@ enum AppearanceAction: Sendable {
     case setAccentTheme(AccentTheme)
 }
 
-/// Public hosting config from `GET /config` (`tips_url`), owned by `appConfigMiddleware`.
+/// Public hosting config from `GET /config` (`tips_url` = tips site base), owned by
+/// `appConfigMiddleware`.
 ///
 /// Its own domain rather than a case on sync or auth: the endpoint needs no session, must not
-/// wait on a sync run, and logout must not clear the last known Tips URL.
+/// wait on a sync run, and logout must not clear the last known Tips base.
 enum AppConfigAction: Sendable {
-    /// Copy the last stored `tips_url` into `AppState` — disk only, no network.
+    /// Copy the last stored tips base into `AppState` — disk only, no network.
     case loadCached
     /// Ask the network when the TTL has expired (or never succeeded). Fire-and-forget.
     case refreshIfNeeded
     /// A successful answer, already normalised and persisted.
-    case updated(tipsUrl: String)
+    case updated(tipsBaseUrl: String)
 }
 
 /// Consent to the processing of personal data (SYNC.md §21), owned by `consentMiddleware`.

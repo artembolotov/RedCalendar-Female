@@ -325,8 +325,8 @@ func appReducer(state: AppState, action: AppAction) -> AppState {
         case .loadCached, .refreshIfNeeded:
             break
 
-        case .updated(let tipsUrl):
-            state.tipsUrl = tipsUrl
+        case .updated(let tipsBaseUrl):
+            state.tipsBaseUrl = tipsBaseUrl
         }
 
     case .consent(let consentAction):

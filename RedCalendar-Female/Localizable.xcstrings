@@ -1,9 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "" : {
-
-    },
     "AddEmail" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2097,6 +2094,54 @@
         }
       }
     },
+    "HomeMenu.Tips.AgeRequired.Message" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some features depend on your age. Please enter your date of birth."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Некоторые функции приложения зависят от возраста. Укажите день рождения."
+          }
+        }
+      }
+    },
+    "HomeMenu.Tips.AgeRequired.GoToProfile" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Profile"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В профиль"
+          }
+        }
+      }
+    },
+    "HomeMenu.Tips.AgeRequired.Title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Date of birth needed"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нужен день рождения"
+          }
+        }
+      }
+    },
     "HomeMenu.Tips.Button" : {
       "localizations" : {
         "en" : {
@@ -3610,13 +3655,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Name, email and cycle"
+            "value" : "Name, age, email and cycle"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Обращение, email и цикл"
+            "value" : "Обращение, возраст, email и цикл"
           }
         }
       }

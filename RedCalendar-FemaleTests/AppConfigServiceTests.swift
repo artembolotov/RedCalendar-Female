@@ -27,44 +27,44 @@ final class AppConfigServiceTests: XCTestCase {
         super.tearDown()
     }
 
-    // MARK: - normalizeTipsUrl
+    // MARK: - normalizeTipsBaseUrl
 
     func testNormalizeKeepsHTTPSAndTrimsWhitespace() {
         XCTAssertEqual(
-            AppConfigService.normalizeTipsUrl("  https://calendar.red/ru/tips  "),
-            "https://calendar.red/ru/tips"
+            AppConfigService.normalizeTipsBaseUrl("  https://redcalendar-tips.bolotov.dev  "),
+            "https://redcalendar-tips.bolotov.dev"
         )
         XCTAssertEqual(
-            AppConfigService.normalizeTipsUrl("https://calendar.red/ru/tips"),
-            "https://calendar.red/ru/tips"
+            AppConfigService.normalizeTipsBaseUrl("https://redcalendar-tips.bolotov.dev"),
+            "https://redcalendar-tips.bolotov.dev"
         )
     }
 
     func testNormalizeHidesEmptyHttpAndNonURLs() {
-        XCTAssertEqual(AppConfigService.normalizeTipsUrl(""), "")
-        XCTAssertEqual(AppConfigService.normalizeTipsUrl("   "), "")
-        XCTAssertEqual(AppConfigService.normalizeTipsUrl("http://calendar.red/ru/tips"), "")
-        XCTAssertEqual(AppConfigService.normalizeTipsUrl("javascript:alert(1)"), "")
-        XCTAssertEqual(AppConfigService.normalizeTipsUrl("not a url"), "")
+        XCTAssertEqual(AppConfigService.normalizeTipsBaseUrl(""), "")
+        XCTAssertEqual(AppConfigService.normalizeTipsBaseUrl("   "), "")
+        XCTAssertEqual(AppConfigService.normalizeTipsBaseUrl("http://redcalendar-tips.bolotov.dev"), "")
+        XCTAssertEqual(AppConfigService.normalizeTipsBaseUrl("javascript:alert(1)"), "")
+        XCTAssertEqual(AppConfigService.normalizeTipsBaseUrl("not a url"), "")
     }
 
     func testNormalizeAcceptsHTTPSCaseInsensitively() {
         XCTAssertEqual(
-            AppConfigService.normalizeTipsUrl("HTTPS://calendar.red/ru/tips"),
-            "HTTPS://calendar.red/ru/tips"
+            AppConfigService.normalizeTipsBaseUrl("HTTPS://redcalendar-tips.bolotov.dev"),
+            "HTTPS://redcalendar-tips.bolotov.dev"
         )
     }
 
-    // MARK: - tipsUrl read path
+    // MARK: - tipsBaseUrl read path
 
-    func testTipsUrlGetterNormalisesStoredNonHTTPS() {
-        defaults.set("http://calendar.red/ru/tips", forKey: "appConfig.tipsUrl")
-        XCTAssertEqual(service.tipsUrl, "")
+    func testTipsBaseUrlGetterNormalisesStoredNonHTTPS() {
+        defaults.set("http://redcalendar-tips.bolotov.dev", forKey: "appConfig.tipsUrl")
+        XCTAssertEqual(service.tipsBaseUrl, "")
     }
 
-    func testTipsUrlGetterReturnsStoredHTTPS() {
-        defaults.set("https://calendar.red/ru/tips", forKey: "appConfig.tipsUrl")
-        XCTAssertEqual(service.tipsUrl, "https://calendar.red/ru/tips")
+    func testTipsBaseUrlGetterReturnsStoredHTTPS() {
+        defaults.set("https://redcalendar-tips.bolotov.dev", forKey: "appConfig.tipsUrl")
+        XCTAssertEqual(service.tipsBaseUrl, "https://redcalendar-tips.bolotov.dev")
     }
 
     // MARK: - needsRefresh
@@ -75,15 +75,104 @@ final class AppConfigServiceTests: XCTestCase {
 
     func testNeedsRefreshWhenOlderThanInterval() {
         let fetchedAt = Date(timeIntervalSince1970: 1_000_000)
-        service.setTipsUrl("https://calendar.red/ru/tips", fetchedAt: fetchedAt)
+        service.setTipsBaseUrl("https://redcalendar-tips.bolotov.dev", fetchedAt: fetchedAt)
         let now = fetchedAt.addingTimeInterval(3600)
         XCTAssertTrue(service.needsRefresh(interval: 3600, now: now))
     }
 
     func testNeedsRefreshFalseInsideInterval() {
         let fetchedAt = Date(timeIntervalSince1970: 1_000_000)
-        service.setTipsUrl("https://calendar.red/ru/tips", fetchedAt: fetchedAt)
+        service.setTipsBaseUrl("https://redcalendar-tips.bolotov.dev", fetchedAt: fetchedAt)
         let now = fetchedAt.addingTimeInterval(3599)
         XCTAssertFalse(service.needsRefresh(interval: 3600, now: now))
+    }
+
+    // MARK: - tipsPage assembly
+
+    func testTipsPageBuildsGirlsAndAdultUnderBase() {
+        let base = "https://redcalendar-tips.bolotov.dev/"
+        let girls = Constants.URLs.tipsPage(base: base, age: .under18)
+        let adult = Constants.URLs.tipsPage(base: base, age: .adult18Plus)
+        XCTAssertNotNil(girls)
+        XCTAssertNotNil(adult)
+        XCTAssertTrue(girls!.absoluteString.hasSuffix("/girls/"))
+        XCTAssertTrue(adult!.absoluteString.hasSuffix("/adult/"))
+        XCTAssertTrue(girls!.absoluteString.hasPrefix("https://redcalendar-tips.bolotov.dev/"))
+        XCTAssertNil(Constants.URLs.tipsPage(base: base, age: .unknown))
+        XCTAssertNil(Constants.URLs.tipsPage(base: "", age: .under18))
+        XCTAssertNil(Constants.URLs.tipsPage(base: "http://example.com", age: .adult18Plus))
+    }
+
+    func testTipsPageIncludesPreferredContentLocale() {
+        let base = "https://redcalendar-tips.bolotov.dev"
+        let girls = Constants.URLs.tipsPage(base: base, age: .under18)
+        XCTAssertNotNil(girls)
+        let locale = Bundle.main.preferredLocalizations.first == "ru" ? "ru" : "en"
+        XCTAssertEqual(
+            girls!.absoluteString,
+            "https://redcalendar-tips.bolotov.dev/\(locale)/girls/"
+        )
+        let adult = Constants.URLs.tipsPage(base: base, age: .adult18Plus)
+        XCTAssertEqual(
+            adult!.absoluteString,
+            "https://redcalendar-tips.bolotov.dev/\(locale)/adult/"
+        )
+    }
+
+    func testTipsPageNilForUnknownAgeEvenWithValidBase() {
+        let base = "https://redcalendar-tips.bolotov.dev"
+        XCTAssertNil(Constants.URLs.tipsPage(base: base, age: .unknown))
+        XCTAssertNotNil(Constants.URLs.tipsPage(base: base, age: .under18))
+        XCTAssertNotNil(Constants.URLs.tipsPage(base: base, age: .adult18Plus))
+    }
+
+    func testTipsAudiencePath() {
+        XCTAssertNil(AgeAccessLevel.unknown.tipsAudiencePath)
+        XCTAssertEqual(AgeAccessLevel.under18.tipsAudiencePath, "girls")
+        XCTAssertEqual(AgeAccessLevel.adult18Plus.tipsAudiencePath, "adult")
+    }
+
+    // MARK: - tipsLaunch (Home Tips row)
+
+    func testTipsLaunchRequiresDateOfBirthWhenUnknown() {
+        let base = "https://redcalendar-tips.bolotov.dev"
+        XCTAssertEqual(
+            Constants.URLs.tipsLaunch(base: base, dateOfBirth: nil),
+            .requireDateOfBirth
+        )
+        XCTAssertEqual(
+            Constants.URLs.tipsLaunch(base: base, dateOfBirth: "not-a-date"),
+            .requireDateOfBirth
+        )
+    }
+
+    func testTipsLaunchOpensAgeSpecificURLWhenDOBKnown() {
+        let base = "https://redcalendar-tips.bolotov.dev"
+        let locale = Bundle.main.preferredLocalizations.first == "ru" ? "ru" : "en"
+
+        switch Constants.URLs.tipsLaunch(base: base, dateOfBirth: "2015-01-01") {
+        case .open(let url):
+            XCTAssertEqual(url.absoluteString, "\(base)/\(locale)/girls/")
+        case .requireDateOfBirth:
+            XCTFail("under-18 DOB should open girls Tips")
+        }
+
+        switch Constants.URLs.tipsLaunch(base: base, dateOfBirth: "1990-01-01") {
+        case .open(let url):
+            XCTAssertEqual(url.absoluteString, "\(base)/\(locale)/adult/")
+        case .requireDateOfBirth:
+            XCTFail("adult DOB should open adult Tips")
+        }
+    }
+
+    func testTipsLaunchRequiresDateOfBirthWhenBaseUnusable() {
+        XCTAssertEqual(
+            Constants.URLs.tipsLaunch(base: "", dateOfBirth: "1990-01-01"),
+            .requireDateOfBirth
+        )
+        XCTAssertEqual(
+            Constants.URLs.tipsLaunch(base: "http://example.com", dateOfBirth: "1990-01-01"),
+            .requireDateOfBirth
+        )
     }
 }

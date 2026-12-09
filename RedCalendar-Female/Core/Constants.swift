@@ -19,11 +19,41 @@ struct Constants {
         static var consent: URL { legalPage("consent") }
         static var terms: URL { legalPage("terms") }
 
+        /// Tips section under the hosting base from `GET /config` (`tips_url`).
+        ///
+        /// `base` is the tips site root (e.g. `https://redcalendar-tips.bolotov.dev`); the app
+        /// appends `/{locale}/{girls|adult}/`. Returns `nil` when the base is empty / not HTTPS
+        /// or the age level has no audience path (`.unknown`).
+        static func tipsPage(base: String, age: AgeAccessLevel) -> URL? {
+            guard let audience = age.tipsAudiencePath else { return nil }
+            let normalized = AppConfigService.normalizeTipsBaseUrl(base)
+            guard !normalized.isEmpty else { return nil }
+            let root = normalized.hasSuffix("/") ? String(normalized.dropLast()) : normalized
+            return URL(string: "\(root)/\(preferredContentLocale)/\(audience)/")
+        }
+
+        /// What the Home Tips row should do: open the age-specific page, or ask for DOB first.
+        static func tipsLaunch(base: String, dateOfBirth: String?) -> TipsLaunch {
+            let age = AgeAccessLevel.resolve(dateOfBirth: dateOfBirth)
+            if let url = tipsPage(base: base, age: age) {
+                return .open(url)
+            }
+            return .requireDateOfBirth
+        }
+
+        enum TipsLaunch: Equatable {
+            case open(URL)
+            case requireDateOfBirth
+        }
+
         /// The site serves a page per language; the app's language picks it, not Safari's
         /// `Accept-Language`, so the document opens in the language the link was read in.
         private static func legalPage(_ page: String) -> URL {
-            let locale = Bundle.main.preferredLocalizations.first == "ru" ? "ru" : "en"
-            return URL(string: "https://calendar.red/\(locale)/\(page)")!
+            return URL(string: "https://calendar.red/\(preferredContentLocale)/\(page)")!
+        }
+
+        private static var preferredContentLocale: String {
+            Bundle.main.preferredLocalizations.first == "ru" ? "ru" : "en"
         }
     }
 

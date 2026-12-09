@@ -17,6 +17,7 @@ import SwiftUI
 /// sync pull.
 struct ProfileView: View {
     @EnvironmentObject var store: AppStore
+    @Environment(\.dateOfBirthStackRouting) private var dateOfBirthStackRouting
 
     // Same shape `SettingsView`'s steppers used to hold their drafts in, and still do here: `nil`
     // until the user has touched the control, so each field shows the stored value (or nothing)
@@ -140,32 +141,52 @@ struct ProfileView: View {
         }
         // The email row's sheet is not presented from here but from the settings sheet's root
         // (`emailBindingSheet()`), so a notification tap reaches it whichever screen is on top.
+        // Tips age deep link pushes DOB via `NavigationStack` path in `DateOfBirthEntryDeepLink`.
     }
 
     // MARK: - Private Views
 
     /// Optional. The row pushes `DateOfBirthEditView` (Done to save); the calendar does not need
     /// a DOB — the footer says so, and `AgeAccessLevel` stays `.unknown` without one.
+    ///
+    /// Settings still uses a destination `NavigationLink` under `NavigationView`. The Tips age
+    /// deep link opts into value-based routing via `dateOfBirthStackRouting` so the same row
+    /// shares the stack path with the programmatic push.
     private var dateOfBirthSection: some View {
         Section {
-            NavigationLink {
-                DateOfBirthEditView(storedDateOfBirth: store.state.userProfile?.dateOfBirth)
-            } label: {
-                HStack {
-                    Text("Profile.DateOfBirth.Title")
-                    Spacer()
-                    if let display = dateOfBirthDisplayValue {
-                        Text(display)
-                            .foregroundColor(.secondary)
-                    } else {
-                        Text("Profile.DateOfBirth.Unset")
-                            .foregroundColor(.secondary)
-                    }
-                }
-            }
+            dateOfBirthNavigationLink
         } footer: {
             Text("Profile.DateOfBirth.Footer")
                 .font(.footnote)
+        }
+    }
+
+    @ViewBuilder
+    private var dateOfBirthNavigationLink: some View {
+        if #available(iOS 16.0, *), dateOfBirthStackRouting {
+            NavigationLink(value: DateOfBirthEditorRoute.editor) {
+                dateOfBirthRowLabel
+            }
+        } else {
+            NavigationLink {
+                DateOfBirthEditView(storedDateOfBirth: store.state.userProfile?.dateOfBirth)
+            } label: {
+                dateOfBirthRowLabel
+            }
+        }
+    }
+
+    private var dateOfBirthRowLabel: some View {
+        HStack {
+            Text("Profile.DateOfBirth.Title")
+            Spacer()
+            if let display = dateOfBirthDisplayValue {
+                Text(display)
+                    .foregroundColor(.secondary)
+            } else {
+                Text("Profile.DateOfBirth.Unset")
+                    .foregroundColor(.secondary)
+            }
         }
     }
 

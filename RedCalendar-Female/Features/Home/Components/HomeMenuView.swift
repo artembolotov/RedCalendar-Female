@@ -12,15 +12,21 @@ import SwiftUI
 /// Settings over Statistics left Statistics' flag standing, and SwiftUI brought it back the moment
 /// Settings closed.
 ///
-/// `openingOnEmail` is what the settings sheet's *root* is: normally the settings list, but
-/// straight to `ProfileView` when a pending "add your email" tap is why the sheet is opening at
-/// all. It is fixed for the whole presentation rather than read live off
-/// `store.state.emailBinding != nil`: `.sheet`'s content re-evaluates on every render while
-/// presented, and a live value would swap the root the moment the email screen finishes (which
-/// clears `emailBinding` well before the person is done with `ProfileView` underneath it) —
-/// closing the whole sheet instead of just the email step.
+/// `HomeMenuSettingsEntry` is what the settings sheet's *root* is: normally the settings list, but
+/// a dedicated deep-link root when a pending "add your email" tap or a Tips age prompt is why the
+/// sheet is opening at all. It is fixed for the whole presentation rather than read live off
+/// store flags: `.sheet`'s content re-evaluates on every render while presented, and a live value
+/// would swap the root the moment the email screen finishes (which clears `emailBinding` well
+/// before the person is done with `ProfileView` underneath it) — closing the whole sheet instead
+/// of just the email step.
+enum HomeMenuSettingsEntry: Hashable {
+    case list
+    case email
+    case dateOfBirth
+}
+
 enum HomeMenuSheet: Identifiable, Hashable {
-    case settings(openingOnEmail: Bool)
+    case settings(HomeMenuSettingsEntry)
     case statistics
 
     var id: Self { self }
@@ -33,15 +39,23 @@ struct HomeMenuView: View {
     // wrong colour.
     let accent: Color
 
-    /// From `GET /config` via `AppState.tipsUrl`. Empty hides the Tips row; a non-empty HTTPS
-    /// value is what a later WebView will open. Passed in for the same toolbar reason as `accent`.
-    let tipsUrl: String
+    /// Tips site base from `GET /config` via `AppState.tipsBaseUrl`. Empty hides the Tips row; a
+    /// non-empty HTTPS value is the root for `/{locale}/{girls|adult}/`. Passed in for the same
+    /// toolbar reason as `accent`.
+    let tipsBaseUrl: String
+
+    /// Profile ISO DOB (or `nil`) — Tips needs it to pick girls vs adult, or to ask for it.
+    let dateOfBirth: String?
 
     // Owned by `HomeView`, not here, for the same reason: a pending "add your email" notification
     // tap (SYNC.md §20's engagement pushes) has to be able to open Settings from outside, and
     // that needs `store` — which this view cannot read reliably. `HomeView` can, and does it from
     // `openSettingsIfEmailPending()`; the menu's own buttons set it here.
     @Binding var presentedSheet: HomeMenuSheet?
+
+    /// Owned by `HomeView` so the age alert is presented on the calendar host, not from inside a
+    /// toolbar `Menu` — setting the flag while the menu dismisses is what SwiftUI often drops.
+    @Binding var isTipsAgeRequiredAlertPresented: Bool
 
     @Environment(\.openURL) private var openURL
 
@@ -55,10 +69,13 @@ struct HomeMenuView: View {
         button
             .sheet(item: $presentedSheet) { sheet in
                 switch sheet {
-                case .settings(openingOnEmail: true):
+                case .settings(.email):
                     EmailEntryDeepLink()
                         .tint(accent)
-                case .settings(openingOnEmail: false):
+                case .settings(.dateOfBirth):
+                    DateOfBirthEntryDeepLink()
+                        .tint(accent)
+                case .settings(.list):
                     SettingsView()
                         .tint(accent)
                 case .statistics:
@@ -115,7 +132,7 @@ struct HomeMenuView: View {
     private var menu: some View {
         Menu {
             Button(action: {
-                presentedSheet = .settings(openingOnEmail: false)
+                presentedSheet = .settings(.list)
             }) {
                 Label("HomeMenu.Settings.Button", systemImage: "gear")
             }
@@ -126,12 +143,11 @@ struct HomeMenuView: View {
                 Label("HomeMenu.Statistics.Button", systemImage: "chart.bar")
             }
 
-            // Placeholder until the in-app Tips surface exists: open the configured URL. The
-            // row itself is the load-bearing part of this change — empty `tipsUrl` hides it.
-            // Same HTTPS-or-empty rule as `AppConfigService.normalizeTipsUrl` / the server.
-            let normalizedTips = AppConfigService.normalizeTipsUrl(tipsUrl)
-            if let tips = URL(string: normalizedTips), !normalizedTips.isEmpty {
-                Button(action: { openURL(tips) }) {
+            // Empty base hides the row. Known age opens the matching section URL; unknown age
+            // asks for DOB instead of guessing girls vs adult.
+            let normalizedBase = AppConfigService.normalizeTipsBaseUrl(tipsBaseUrl)
+            if !normalizedBase.isEmpty {
+                Button(action: openTipsOrAskForAge) {
                     Label("HomeMenu.Tips.Button", systemImage: "lightbulb")
                 }
             }
@@ -158,11 +174,24 @@ struct HomeMenuView: View {
         }
         .accessibilityLabel("HomeMenu.A11y")
     }
+
+    private func openTipsOrAskForAge() {
+        switch Constants.URLs.tipsLaunch(base: tipsBaseUrl, dateOfBirth: dateOfBirth) {
+        case .open(let url):
+            openURL(url)
+        case .requireDateOfBirth:
+            // Deferred so the Menu can finish dismissing first; the alert itself lives on
+            // `HomeView`, outside the toolbar.
+            DispatchQueue.main.async {
+                isTipsAgeRequiredAlertPresented = true
+            }
+        }
+    }
 }
 
-/// The settings sheet's alternate root for `.settings(openingOnEmail: true)`: `ProfileView` alone,
-/// with its own close button since there is no `SettingsView` list underneath it to supply one via
-/// a back arrow.
+/// The settings sheet's alternate root for `.settings(.email)`: `ProfileView` alone, with its
+/// own close button since there is no `SettingsView` list underneath it to supply one via a
+/// back arrow.
 ///
 /// A dedicated view rather than an inline `NavigationView { ProfileView() }` in `HomeMenuView`'s
 /// body, so that the two roots carry the same `emailBindingSheet()` in the same place — which
@@ -172,6 +201,49 @@ private struct EmailEntryDeepLink: View {
         NavigationView {
             ProfileView()
                 .closeButtonToolbar()
+        }
+        .emailBindingSheet()
+    }
+}
+
+/// Alternate settings root for the Tips age prompt: `ProfileView` under a close button, with the
+/// DOB editor already pushed so Done / back land on the profile. Uses `NavigationStack` path
+/// (iOS 16+) rather than a programmatic `NavigationLink(isActive:)` — that API is what this
+/// app's `NavigationView` mishandles. On iOS 15 the profile opens alone; the DOB row still pushes.
+private struct DateOfBirthEntryDeepLink: View {
+    var body: some View {
+        if #available(iOS 16.0, *) {
+            DateOfBirthEntryDeepLinkStack()
+        } else {
+            NavigationView {
+                ProfileView()
+                    .closeButtonToolbar()
+            }
+            .emailBindingSheet()
+        }
+    }
+}
+
+@available(iOS 16.0, *)
+private struct DateOfBirthEntryDeepLinkStack: View {
+    @EnvironmentObject private var store: AppStore
+    /// Empty until `onAppear`: a non-empty `@State` path before `navigationDestination` is
+    /// registered often leaves only the root on first present.
+    @State private var path: [DateOfBirthEditorRoute] = []
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            ProfileView()
+                .environment(\.dateOfBirthStackRouting, true)
+                .closeButtonToolbar()
+                .navigationDestination(for: DateOfBirthEditorRoute.self) { _ in
+                    DateOfBirthEditView(storedDateOfBirth: store.state.userProfile?.dateOfBirth)
+                }
+        }
+        .onAppear {
+            if path.isEmpty {
+                path = [.editor]
+            }
         }
         .emailBindingSheet()
     }
