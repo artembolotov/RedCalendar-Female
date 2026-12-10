@@ -28,6 +28,8 @@ enum HomeMenuSettingsEntry: Hashable {
 enum HomeMenuSheet: Identifiable, Hashable {
     case settings(HomeMenuSettingsEntry)
     case statistics
+    /// In-app browser (Tips today; Privacy / Terms can reuse the same case later).
+    case web(URL)
 
     var id: Self { self }
 }
@@ -57,8 +59,6 @@ struct HomeMenuView: View {
     /// toolbar `Menu` — setting the flag while the menu dismisses is what SwiftUI often drops.
     @Binding var isTipsAgeRequiredAlertPresented: Bool
 
-    @Environment(\.openURL) private var openURL
-
     // What iOS 26 gives a toolbar button on its own. Matched by eye rather than derived —
     // there is no public metric for it, and it only has to read as the same control.
     private let fallbackDiameter: CGFloat = 36
@@ -80,6 +80,9 @@ struct HomeMenuView: View {
                         .tint(accent)
                 case .statistics:
                     StatisticsView()
+                        .tint(accent)
+                case .web(let url):
+                    WebContentSheet(url: url, titleKey: "HomeMenu.Tips.Button")
                         .tint(accent)
                 }
             }
@@ -178,7 +181,10 @@ struct HomeMenuView: View {
     private func openTipsOrAskForAge() {
         switch Constants.URLs.tipsLaunch(base: tipsBaseUrl, dateOfBirth: dateOfBirth) {
         case .open(let url):
-            openURL(url)
+            // Same defer as the age alert: presenting while the Menu dismisses is often dropped.
+            DispatchQueue.main.async {
+                presentedSheet = .web(url)
+            }
         case .requireDateOfBirth:
             // Deferred so the Menu can finish dismissing first; the alert itself lives on
             // `HomeView`, outside the toolbar.
