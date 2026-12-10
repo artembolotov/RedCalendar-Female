@@ -28,7 +28,7 @@ enum HomeMenuSettingsEntry: Hashable {
 enum HomeMenuSheet: Identifiable, Hashable {
     case settings(HomeMenuSettingsEntry)
     case statistics
-    /// In-app browser (Tips today; Privacy / Terms can reuse the same case later).
+    /// In-app browser for Tips (legal docs open their own sheets from Settings / Consent).
     /// `titleKey` is the fallback navigation title until the page title arrives.
     case web(url: URL, titleKey: String)
 

@@ -18,6 +18,10 @@ struct Constants {
         static var privacyPolicy: URL { legalPage("privacy") }
         static var consent: URL { legalPage("consent") }
         static var terms: URL { legalPage("terms") }
+        /// Locale homepage on the marketing site (opens in Safari from Settings).
+        static var website: URL {
+            URL(string: "https://calendar.red/\(preferredContentLocale)/")!
+        }
 
         /// Tips section under the hosting base from `GET /config` (`tips_url`).
         ///

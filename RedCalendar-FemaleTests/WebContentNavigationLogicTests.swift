@@ -8,7 +8,20 @@ import XCTest
 
 final class WebContentNavigationLogicTests: XCTestCase {
 
-    // MARK: - Failure classification
+    func testClearanceDropsTheHomeIndicatorAlreadyInsideTheBar() {
+        XCTAssertEqual(
+            WebContentBottomInset.clearance(homeIndicator: 34, reserved: 100),
+            66
+        )
+        XCTAssertEqual(
+            WebContentBottomInset.clearance(homeIndicator: 34, reserved: 34),
+            34
+        )
+        XCTAssertEqual(
+            WebContentBottomInset.clearance(homeIndicator: 34, reserved: 0),
+            34
+        )
+    }
 
     func testCancelledErrorClearsLoadingOnlyWhenWebViewIdle() {
         let cancelled = NSError(
@@ -113,43 +126,58 @@ final class WebContentNavigationLogicTests: XCTestCase {
         )
     }
 
-    // MARK: - New window (target=_blank)
+    // MARK: - Nil target frame (target=_blank vs JS location)
 
-    func testNewWindowHTTPSOpensExternally() {
+    func testNilFrameLinkActivationHTTPSOpensExternally() {
         XCTAssertEqual(
-            WebContentNavigationLogic.disposition(
+            WebContentNavigationLogic.nilTargetFrameAction(
                 for: URL(string: "https://example.com/article")!,
-                opensNewWindow: true
+                isLinkActivation: true
             ),
             .openExternally
         )
     }
 
-    func testSameFrameHTTPSStaysInWebView() {
+    func testNilFrameJavaScriptLocationLoadsInPlace() {
+        // Language <select onchange="window.location.href=…"> is not a link activation.
         XCTAssertEqual(
-            WebContentNavigationLogic.disposition(
-                for: URL(string: "https://example.com/article")!,
-                opensNewWindow: false
+            WebContentNavigationLogic.nilTargetFrameAction(
+                for: URL(string: "https://calendar.red/ru/privacy")!,
+                isLinkActivation: false
             ),
-            .allow
+            .loadInPlace
         )
     }
 
-    func testNewWindowJavascriptStaysCancelled() {
+    func testNilFrameJavascriptSchemeStaysCancelled() {
         XCTAssertEqual(
-            WebContentNavigationLogic.disposition(
+            WebContentNavigationLogic.nilTargetFrameAction(
                 for: URL(string: "javascript:void(0)")!,
-                opensNewWindow: true
+                isLinkActivation: true
+            ),
+            .cancel
+        )
+        XCTAssertEqual(
+            WebContentNavigationLogic.nilTargetFrameAction(
+                for: URL(string: "javascript:void(0)")!,
+                isLinkActivation: false
             ),
             .cancel
         )
     }
 
-    func testNewWindowMailtoStillOpensExternally() {
+    func testNilFrameMailtoStillOpensExternally() {
         XCTAssertEqual(
-            WebContentNavigationLogic.disposition(
+            WebContentNavigationLogic.nilTargetFrameAction(
                 for: URL(string: "mailto:support@calendar.red")!,
-                opensNewWindow: true
+                isLinkActivation: true
+            ),
+            .openExternally
+        )
+        XCTAssertEqual(
+            WebContentNavigationLogic.nilTargetFrameAction(
+                for: URL(string: "mailto:support@calendar.red")!,
+                isLinkActivation: false
             ),
             .openExternally
         )

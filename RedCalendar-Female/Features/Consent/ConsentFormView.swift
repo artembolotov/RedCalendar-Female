@@ -23,6 +23,8 @@ struct ConsentFormView<Status: View>: View {
     /// Off whenever the form appears, including after the text changed: an agreement given to the
     /// previous text is not one given to this.
     @State private var agreed = false
+    /// Consent text in `WebContentSheet` — keeps the person in the app while they read.
+    @State private var isPresentingDocument = false
 
     init(
         accent: Color,
@@ -62,15 +64,13 @@ struct ConsentFormView<Status: View>: View {
                     }
 
                     VStack(spacing: 0) {
-                        Link(destination: Constants.URLs.consent) {
-                            HStack {
-                                Text("Consent.Document.Button")
-                                    .multilineTextAlignment(.leading)
-                                Spacer()
-                                Image(systemName: "arrow.up.right")
-                                    .font(.footnote.weight(.semibold))
-                            }
-                            .padding()
+                        Button {
+                            isPresentingDocument = true
+                        } label: {
+                            Text("Consent.Document.Button")
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding()
                         }
 
                         Divider().padding(.leading)
@@ -96,6 +96,13 @@ struct ConsentFormView<Status: View>: View {
                 }
                 .frame(minHeight: geometry.size.height)
             }
+        }
+        .sheet(isPresented: $isPresentingDocument) {
+            WebContentSheet(
+                url: Constants.URLs.consent,
+                titleKey: "Consent.Document.Button"
+            )
+            .tint(accent)
         }
     }
 

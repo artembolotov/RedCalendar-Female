@@ -7,8 +7,8 @@ import SwiftUI
 import UIKit
 import WebKit
 
-/// In-app browser sheet for Tips (and later Privacy / Terms / Consent): no address bar,
-/// Safari-like back / forward / reload↔stop, standard sheet swipe-to-dismiss.
+/// In-app browser sheet for Tips and legal documents (Privacy / Terms / Consent): no address
+/// bar, Safari-like back / forward / reload↔stop, standard sheet swipe-to-dismiss.
 struct WebContentSheet: View {
     let url: URL
     /// Localization key used while the document title is still empty (e.g. `HomeMenu.Tips.Button`).
@@ -21,9 +21,20 @@ struct WebContentSheet: View {
             // Web host is the stable root. Overlays / toolbar / title must not branch the
             // hierarchy around it — a structural swap recreates WKWebView and reloads forever
             // (title arriving, isLoading toggling).
-            WebContentController(url: url, model: model)
-                .id(url)
-                .ignoresSafeArea(edges: .bottom)
+            ZStack {
+                WebContentController(url: url, model: model)
+                    .id(url)
+                    // Edge-to-edge under the floating bottom bar. This also drops the host's
+                    // own bottom safe area, so a sibling probe (below) reads the system's
+                    // inset and the host applies that once.
+                    .ignoresSafeArea(edges: .bottom)
+
+                BottomSafeAreaProbe { bottom in
+                    model.setSystemBottomSafeArea(bottom)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
                 .overlay {
                     if model.didFailToLoad {
                         VStack(spacing: 12) {
@@ -52,18 +63,17 @@ struct WebContentSheet: View {
 
 // MARK: - Bottom bar
 
-/// Branches the `.toolbar` call itself (not the web host) so `#available` can use
-/// `ToolbarSpacer` on iOS 26+ without `ToolbarContentBuilder.buildEither` at the 15.4 floor.
-/// On iOS 26 the system bottom bar floats as Liquid Glass; below that it is the classic bar.
+/// System `.bottomBar` so `Button(_:systemImage:)` bridges to `UIBarButtonItem` and SF Symbol
+/// optical alignment (reload especially) matches Safari. Visibility of back / forward is decided
+/// **inside** one stable `.toolbar` — branching `content.toolbar` on `canGoBack` used to recreate
+/// the web host. Branches only on `#available` for `ToolbarSpacer` on iOS 26+.
 private struct WebContentBottomBar: ViewModifier {
     @ObservedObject var model: WebContentModel
 
     func body(content: Content) -> some View {
-        // Branch the `.toolbar` call on ViewBuilder (not ToolbarContentBuilder) so an empty
-        // back/forward group is never emitted — on iOS 26 that would leave a vacant glass pill.
         if #available(iOS 26.0, *) {
-            if model.canGoBack || model.canGoForward {
-                content.toolbar {
+            content.toolbar {
+                if model.canGoBack || model.canGoForward {
                     ToolbarItemGroup(placement: .bottomBar) {
                         if model.canGoBack {
                             backButton
@@ -72,18 +82,10 @@ private struct WebContentBottomBar: ViewModifier {
                             forwardButton
                         }
                     }
-                    ToolbarSpacer(.flexible, placement: .bottomBar)
-                    ToolbarItem(placement: .bottomBar) {
-                        reloadButton
-                    }
                 }
-            } else {
-                // Spacer keeps reload trailing — a lone bottomBar item sits in the center.
-                content.toolbar {
-                    ToolbarSpacer(.flexible, placement: .bottomBar)
-                    ToolbarItem(placement: .bottomBar) {
-                        reloadButton
-                    }
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) {
+                    reloadButton
                 }
             }
         } else {
@@ -102,8 +104,6 @@ private struct WebContentBottomBar: ViewModifier {
         }
     }
 
-    // Prefer `Button(_:systemImage:)` over a bare `Image` label so SwiftUI bridges to
-    // `UIBarButtonItem` and SF Symbol optical alignment (as in Safari) applies inside glass.
     private var backButton: some View {
         Button("WebContent.Back", systemImage: "chevron.backward") {
             model.goBack()
@@ -116,8 +116,6 @@ private struct WebContentBottomBar: ViewModifier {
         }
     }
 
-    // Split branches so both catalog keys stay as `LocalizedStringKey` literals —
-    // a ternary collapses to `String` and Xcode reports the unused-key warning.
     @ViewBuilder
     private var reloadButton: some View {
         if model.isLoading {
@@ -132,7 +130,64 @@ private struct WebContentBottomBar: ViewModifier {
     }
 }
 
-// MARK: - Navigation logic (testable)
+/// Reads the bottom safe area the system already computed for this screen (toolbar + home
+/// indicator). Not used for drawing — the web view ignores that inset so the page can run
+/// under the bar.
+private struct BottomSafeAreaProbe: UIViewControllerRepresentable {
+    var onChange: (CGFloat) -> Void
+
+    func makeUIViewController(context: Context) -> BottomSafeAreaProbeController {
+        let controller = BottomSafeAreaProbeController()
+        controller.onChange = onChange
+        return controller
+    }
+
+    func updateUIViewController(_ controller: BottomSafeAreaProbeController, context: Context) {
+        controller.onChange = onChange
+        controller.report()
+    }
+}
+
+private final class BottomSafeAreaProbeController: UIViewController {
+    var onChange: ((CGFloat) -> Void)?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        report()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        report()
+    }
+
+    func report() {
+        guard let window = view.window else { return }
+        let frame = view.convert(view.bounds, to: window)
+        // Unlaid-out or full-window frames are not the bar.
+        guard frame.height > 1, frame.maxY > window.bounds.midY else { return }
+        let below = max(0, window.bounds.maxY - frame.maxY)
+        onChange?(max(below, view.safeAreaInsets.bottom))
+    }
+}
+
+/// The probe reports the system's bottom inset, which already includes the home indicator.
+/// The floating bar sits in that band, so the scroll clearance is the part above it —
+/// `reserved - home` — not the whole inset (that left a gap over the buttons).
+enum WebContentBottomInset {
+    static func clearance(homeIndicator: CGFloat, reserved: CGFloat) -> CGFloat {
+        let home = max(0, homeIndicator)
+        let reserved = max(0, reserved)
+        if reserved <= home { return home }
+        return reserved - home
+    }
+}
 
 /// Pure decisions for the in-app browser. Kept free of WebKit so unit tests can cover the
 /// failure / reload / link policy paths without hosting a `WKWebView`.
@@ -176,16 +231,30 @@ enum WebContentNavigationLogic {
         }
     }
 
-    /// `target="_blank"` / `window.open` arrive with a nil target frame. Those leave the
-    /// in-app web view; same-frame navigations keep using `disposition(for:)`.
-    static func disposition(for url: URL, opensNewWindow: Bool) -> LinkDisposition {
-        let base = disposition(for: url)
-        guard opensNewWindow else { return base }
-        switch base {
+    /// How to handle a navigation whose `targetFrame` is nil.
+    ///
+    /// A nil frame is **not** only `target="_blank"` / `window.open`: JS assignments like
+    /// `window.location.href = …` (the language `<select>` on calendar.red) often report the
+    /// same. Only a **link activation** with a nil frame is treated as a new window — those
+    /// leave the in-app browser. Other nil-frame http(s) navigations must stay in-place
+    /// (`loadInPlace`), otherwise the policy cancels them and the page appears to "bounce back".
+    enum NilTargetFrameAction: Equatable {
+        case loadInPlace
+        case openExternally
+        case cancel
+    }
+
+    static func nilTargetFrameAction(
+        for url: URL,
+        isLinkActivation: Bool
+    ) -> NilTargetFrameAction {
+        switch disposition(for: url) {
         case .allow:
+            return isLinkActivation ? .openExternally : .loadInPlace
+        case .openExternally:
             return .openExternally
-        case .openExternally, .cancel:
-            return base
+        case .cancel:
+            return .cancel
         }
     }
 }
@@ -201,6 +270,15 @@ private final class WebContentModel: ObservableObject {
     @Published var didFailToLoad = false
 
     weak var host: WebContentHostController?
+
+    /// Bottom safe area reported by `BottomSafeAreaProbe` (system toolbar + home indicator).
+    private(set) var systemBottomSafeArea: CGFloat = 0
+
+    func setSystemBottomSafeArea(_ bottom: CGFloat) {
+        guard abs(systemBottomSafeArea - bottom) > 0.5 else { return }
+        systemBottomSafeArea = bottom
+        host?.applySystemBottomSafeArea(bottom)
+    }
 
     func displayTitle(fallbackKey: String) -> String {
         if pageTitle.isEmpty {
@@ -269,6 +347,7 @@ private struct WebContentController: UIViewControllerRepresentable {
     func updateUIViewController(_ host: WebContentHostController, context: Context) {
         host.model = model
         model.host = host
+        host.applySystemBottomSafeArea(model.systemBottomSafeArea)
     }
 }
 
@@ -302,6 +381,9 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
+        // Full-bleed frame. One manual content inset — not `additionalSafeAreaInsets`, which
+        // automatic adjustment would add again.
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(webView)
         NSLayoutConstraint.activate([
@@ -317,6 +399,25 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
             didStartInitialLoad = true
             webView.load(URLRequest(url: url))
         }
+    }
+
+    /// `reserved` is the system's bottom inset (home indicator already inside it). Apply only
+    /// the part above the home indicator, once, as content inset. Leave the scroll indicator
+    /// at the screen edge.
+    func applySystemBottomSafeArea(_ reserved: CGFloat) {
+        if additionalSafeAreaInsets.bottom != 0 {
+            additionalSafeAreaInsets.bottom = 0
+        }
+        let bottom = WebContentBottomInset.clearance(
+            homeIndicator: view.window?.safeAreaInsets.bottom ?? 0,
+            reserved: reserved
+        )
+        let scrollView = webView.scrollView
+        if scrollView.verticalScrollIndicatorInsets != .zero {
+            scrollView.verticalScrollIndicatorInsets = .zero
+        }
+        guard abs(scrollView.contentInset.bottom - bottom) > 0.5 else { return }
+        scrollView.contentInset.bottom = bottom
     }
 
     func goBack() {
@@ -366,8 +467,26 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
             return
         }
 
-        let opensNewWindow = navigationAction.targetFrame == nil
-        switch WebContentNavigationLogic.disposition(for: requestURL, opensNewWindow: opensNewWindow) {
+        // Nil target frame: see `nilTargetFrameAction` — link `_blank` vs JS `location`.
+        if navigationAction.targetFrame == nil {
+            let isLinkActivation = navigationAction.navigationType == .linkActivated
+            switch WebContentNavigationLogic.nilTargetFrameAction(
+                for: requestURL,
+                isLinkActivation: isLinkActivation
+            ) {
+            case .loadInPlace:
+                decisionHandler(.cancel)
+                webView.load(URLRequest(url: requestURL))
+            case .openExternally:
+                decisionHandler(.cancel)
+                UIApplication.shared.open(requestURL)
+            case .cancel:
+                decisionHandler(.cancel)
+            }
+            return
+        }
+
+        switch WebContentNavigationLogic.disposition(for: requestURL) {
         case .allow:
             decisionHandler(.allow)
         case .cancel:
@@ -442,10 +561,14 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
         if let requestURL = navigationAction.request.url {
-            switch WebContentNavigationLogic.disposition(for: requestURL, opensNewWindow: true) {
+            // True new-window requests: always a link-/script-opened window, not in-place JS.
+            switch WebContentNavigationLogic.nilTargetFrameAction(
+                for: requestURL,
+                isLinkActivation: true
+            ) {
             case .openExternally:
                 UIApplication.shared.open(requestURL)
-            case .allow, .cancel:
+            case .loadInPlace, .cancel:
                 break
             }
         }
