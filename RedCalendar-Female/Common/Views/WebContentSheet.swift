@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import UIKit
 import WebKit
 
 /// In-app browser sheet for Tips (and later Privacy / Terms / Consent): no address bar,
@@ -137,6 +138,51 @@ private struct WebContentBottomBar: ViewModifier {
     }
 }
 
+// MARK: - Navigation logic (testable)
+
+/// Pure decisions for the in-app browser. Kept free of WebKit so unit tests can cover the
+/// failure / reload / link policy paths without hosting a `WKWebView`.
+enum WebContentNavigationLogic {
+    enum FailureOutcome: Equatable {
+        /// Cancellation must not show the error overlay. Clear Stop only when nothing is loading.
+        case ignoreCancelled(clearLoading: Bool)
+        case failed
+    }
+
+    enum LinkDisposition: Equatable {
+        case allow
+        case openExternally
+        case cancel
+    }
+
+    static func failureOutcome(error: Error, webViewStillLoading: Bool) -> FailureOutcome {
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
+            return .ignoreCancelled(clearLoading: !webViewStillLoading)
+        }
+        return .failed
+    }
+
+    /// After a failed first load `WKWebView.url` is nil and `reload()` is a no-op — load again.
+    static func prefersLoadOverReload(currentURL: URL?) -> Bool {
+        currentURL == nil
+    }
+
+    static func disposition(for url: URL) -> LinkDisposition {
+        switch url.scheme?.lowercased() {
+        case "http", "https", "about", "blob", "data":
+            return .allow
+        case "javascript", "file":
+            return .cancel
+        case nil, "":
+            return .allow
+        default:
+            // mailto:, tel:, itms-apps:, custom schemes — hand off to the system.
+            return .openExternally
+        }
+    }
+}
+
 // MARK: - Model
 
 @MainActor
@@ -185,19 +231,18 @@ private final class WebContentModel: ObservableObject {
     }
 
     func loadFailed(_ error: Error, webViewStillLoading: Bool) {
-        let nsError = error as NSError
-        if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
-            // Cancellation must not show the error overlay. It also must not clear
-            // `isLoading` when WebKit already started a newer navigation (cancel of the
-            // old one can arrive after that). Only drop the Stop state when nothing is
-            // loading anymore — e.g. user tapped Stop and `reloadOrStop` raced ahead.
-            if !webViewStillLoading {
+        switch WebContentNavigationLogic.failureOutcome(
+            error: error,
+            webViewStillLoading: webViewStillLoading
+        ) {
+        case .ignoreCancelled(let clearLoading):
+            if clearLoading {
                 isLoading = false
             }
-            return
+        case .failed:
+            isLoading = false
+            didFailToLoad = true
         }
-        isLoading = false
-        didFailToLoad = true
     }
 }
 
@@ -220,10 +265,11 @@ private struct WebContentController: UIViewControllerRepresentable {
     }
 }
 
-private final class WebContentHostController: UIViewController, WKNavigationDelegate {
+private final class WebContentHostController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     private let url: URL
     private let webView: WKWebView
     private var didStartInitialLoad = false
+    private var observations: [NSKeyValueObservation] = []
 
     weak var model: WebContentModel?
 
@@ -240,11 +286,16 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
         fatalError("init(coder:) has not been implemented")
     }
 
+    deinit {
+        observations.forEach { $0.invalidate() }
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
 
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         webView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(webView)
@@ -254,6 +305,10 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
+
+        // Keep toolbar back/forward/title in sync with swipe gestures and in-flight loads —
+        // delegate finish/fail alone leaves them stale until the document commits.
+        observeChrome()
 
         // One load for this controller instance. Do not reload from appear/disappear —
         // SwiftUI sheet transitions can call those more than once.
@@ -272,19 +327,72 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
     }
 
     func reload() {
-        webView.reload()
+        // Failed first provisional load leaves `url` nil; `reload()` then no-ops with no
+        // callbacks — re-issue the original request instead.
+        if WebContentNavigationLogic.prefersLoadOverReload(currentURL: webView.url) {
+            webView.load(URLRequest(url: url))
+        } else {
+            webView.reload()
+        }
     }
 
     func stopLoading() {
         webView.stopLoading()
     }
 
+    private func observeChrome() {
+        let sync: (WKWebView) -> Void = { [weak self] webView in
+            self?.publishChrome(from: webView)
+        }
+        observations = [
+            webView.observe(\.canGoBack, options: [.new]) { webView, _ in sync(webView) },
+            webView.observe(\.canGoForward, options: [.new]) { webView, _ in sync(webView) },
+            webView.observe(\.title, options: [.new]) { webView, _ in sync(webView) },
+        ]
+    }
+
+    private func publishChrome(from webView: WKWebView) {
+        publish {
+            $0.apply(
+                canGoBack: webView.canGoBack,
+                canGoForward: webView.canGoForward,
+                title: webView.title ?? ""
+            )
+        }
+    }
+
     // MARK: WKNavigationDelegate
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        guard let requestURL = navigationAction.request.url else {
+            decisionHandler(.allow)
+            return
+        }
+
+        switch WebContentNavigationLogic.disposition(for: requestURL) {
+        case .allow:
+            decisionHandler(.allow)
+        case .cancel:
+            decisionHandler(.cancel)
+        case .openExternally:
+            decisionHandler(.cancel)
+            UIApplication.shared.open(requestURL)
+        }
+    }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         publish {
             $0.didFailToLoad = false
             $0.isLoading = true
+            $0.apply(
+                canGoBack: webView.canGoBack,
+                canGoForward: webView.canGoForward,
+                title: webView.title ?? ""
+            )
         }
     }
 
@@ -325,13 +433,45 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
         }
     }
 
-    private func publish(_ update: @MainActor (WebContentModel) -> Void) {
+    // MARK: WKUIDelegate
+
+    /// `target="_blank"` (and similar) creates a nil-frame action — load it in this web view
+    /// instead of dropping the navigation.
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if navigationAction.targetFrame == nil, let requestURL = navigationAction.request.url {
+            switch WebContentNavigationLogic.disposition(for: requestURL) {
+            case .allow:
+                webView.load(URLRequest(url: requestURL))
+            case .openExternally:
+                UIApplication.shared.open(requestURL)
+            case .cancel:
+                break
+            }
+        }
+        return nil
+    }
+
+    private func publish(_ update: @escaping @MainActor (WebContentModel) -> Void) {
         // WKNavigationDelegate is already on the main thread. A `Task` hop here used to
         // let a stale didFail* land after `reloadOrStop` had cleared `didFailToLoad` for
         // a newer load and flash the error overlay over an in-flight reload.
-        MainActor.assumeIsolated {
-            guard let model else { return }
-            update(model)
+        let apply: () -> Void = { [weak self] in
+            guard let self else { return }
+            MainActor.assumeIsolated {
+                guard let model = self.model else { return }
+                update(model)
+            }
+        }
+        if Thread.isMainThread {
+            apply()
+        } else {
+            // KVO for canGoBack / title can arrive off the main thread on some OS versions.
+            DispatchQueue.main.async(execute: apply)
         }
     }
 }
