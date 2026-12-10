@@ -21,21 +21,20 @@ struct WebContentSheet: View {
             // Web host is the stable root. Overlays / toolbar / title must not branch the
             // hierarchy around it — a structural swap recreates WKWebView and reloads forever
             // (title arriving, isLoading toggling).
-            ZStack {
-                WebContentController(url: url, model: model)
-                    .id(url)
-                    // Edge-to-edge under the floating bottom bar. This also drops the host's
-                    // own bottom safe area, so a sibling probe (below) reads the system's
-                    // inset and the host applies that once.
-                    .ignoresSafeArea(edges: .bottom)
-
-                BottomSafeAreaProbe { bottom in
-                    model.setSystemBottomSafeArea(bottom)
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            //
+            // The bottom bar is glass only while the page is actually behind it. The reader
+            // stays in the safe area and reports that inset; the host ignores the edge so it
+            // can paint under the bar, then applies the inset once as a scroll inset.
+            GeometryReader { geometry in
+                WebContentController(
+                    url: url,
+                    model: model,
+                    bottomReserved: geometry.safeAreaInsets.bottom
+                )
+                .id(url)
+                .ignoresSafeArea(edges: .bottom)
             }
-                .overlay {
+            .overlay {
                     if model.didFailToLoad {
                         VStack(spacing: 12) {
                             Text("WebContent.LoadFailed")
@@ -52,10 +51,10 @@ struct WebContentSheet: View {
                         .background(Color(.systemBackground).opacity(0.92))
                     }
                 }
-                .navigationTitle(model.displayTitle(fallbackKey: titleKey))
-                .navigationBarTitleDisplayMode(.inline)
-                .modifier(WebContentBottomBar(model: model))
-                .closeButtonToolbar()
+            .navigationTitle(model.displayTitle(fallbackKey: titleKey))
+            .navigationBarTitleDisplayMode(.inline)
+            .modifier(WebContentBottomBar(model: model))
+            .closeButtonToolbar()
         }
         .navigationViewStyle(.stack)
     }
@@ -130,56 +129,9 @@ private struct WebContentBottomBar: ViewModifier {
     }
 }
 
-/// Reads the bottom safe area the system already computed for this screen (toolbar + home
-/// indicator). Not used for drawing — the web view ignores that inset so the page can run
-/// under the bar.
-private struct BottomSafeAreaProbe: UIViewControllerRepresentable {
-    var onChange: (CGFloat) -> Void
-
-    func makeUIViewController(context: Context) -> BottomSafeAreaProbeController {
-        let controller = BottomSafeAreaProbeController()
-        controller.onChange = onChange
-        return controller
-    }
-
-    func updateUIViewController(_ controller: BottomSafeAreaProbeController, context: Context) {
-        controller.onChange = onChange
-        controller.report()
-    }
-}
-
-private final class BottomSafeAreaProbeController: UIViewController {
-    var onChange: ((CGFloat) -> Void)?
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        view.isUserInteractionEnabled = false
-        view.backgroundColor = .clear
-    }
-
-    override func viewSafeAreaInsetsDidChange() {
-        super.viewSafeAreaInsetsDidChange()
-        report()
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        report()
-    }
-
-    func report() {
-        guard let window = view.window else { return }
-        let frame = view.convert(view.bounds, to: window)
-        // Unlaid-out or full-window frames are not the bar.
-        guard frame.height > 1, frame.maxY > window.bounds.midY else { return }
-        let below = max(0, window.bounds.maxY - frame.maxY)
-        onChange?(max(below, view.safeAreaInsets.bottom))
-    }
-}
-
-/// The probe reports the system's bottom inset, which already includes the home indicator.
-/// The floating bar sits in that band, so the scroll clearance is the part above it —
-/// `reserved - home` — not the whole inset (that left a gap over the buttons).
+/// `reserved` is the bottom safe area the toolbar already added, home indicator included.
+/// The glass bar is drawn inside that band, so the scroll clearance is only the part above
+/// the home indicator.
 enum WebContentBottomInset {
     static func clearance(homeIndicator: CGFloat, reserved: CGFloat) -> CGFloat {
         let home = max(0, homeIndicator)
@@ -271,15 +223,6 @@ private final class WebContentModel: ObservableObject {
 
     weak var host: WebContentHostController?
 
-    /// Bottom safe area reported by `BottomSafeAreaProbe` (system toolbar + home indicator).
-    private(set) var systemBottomSafeArea: CGFloat = 0
-
-    func setSystemBottomSafeArea(_ bottom: CGFloat) {
-        guard abs(systemBottomSafeArea - bottom) > 0.5 else { return }
-        systemBottomSafeArea = bottom
-        host?.applySystemBottomSafeArea(bottom)
-    }
-
     func displayTitle(fallbackKey: String) -> String {
         if pageTitle.isEmpty {
             // Always `String` so `.navigationTitle` never swaps LocalizedStringKey ↔ String.
@@ -336,18 +279,20 @@ private final class WebContentModel: ObservableObject {
 private struct WebContentController: UIViewControllerRepresentable {
     let url: URL
     let model: WebContentModel
+    var bottomReserved: CGFloat
 
     func makeUIViewController(context: Context) -> WebContentHostController {
         let host = WebContentHostController(url: url)
         host.model = model
         model.host = host
+        host.setBottomReserved(bottomReserved)
         return host
     }
 
     func updateUIViewController(_ host: WebContentHostController, context: Context) {
         host.model = model
         model.host = host
-        host.applySystemBottomSafeArea(model.systemBottomSafeArea)
+        host.setBottomReserved(bottomReserved)
     }
 }
 
@@ -360,6 +305,7 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
     private var didStartInitialLoad = false
 
     weak var model: WebContentModel?
+    private var bottomReserved: CGFloat = 0
 
     init(url: URL) {
         self.url = url
@@ -381,9 +327,11 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
-        // Full-bleed frame. One manual content inset — not `additionalSafeAreaInsets`, which
-        // automatic adjustment would add again.
+        // The page is full-bleed, so the toolbar inset is not on this view. Apply it once,
+        // as a content inset. Automatic adjustment would add the safe area a second time,
+        // and would pull the scroll indicator up with it.
         webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.scrollView.automaticallyAdjustsScrollIndicatorInsets = false
         webView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(webView)
         NSLayoutConstraint.activate([
@@ -401,23 +349,24 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
         }
     }
 
-    /// `reserved` is the system's bottom inset (home indicator already inside it). Apply only
-    /// the part above the home indicator, once, as content inset. Leave the scroll indicator
-    /// at the screen edge.
-    func applySystemBottomSafeArea(_ reserved: CGFloat) {
-        if additionalSafeAreaInsets.bottom != 0 {
-            additionalSafeAreaInsets.bottom = 0
-        }
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        applyBottomContentInset()
+    }
+
+    func setBottomReserved(_ reserved: CGFloat) {
+        bottomReserved = reserved
+        applyBottomContentInset()
+    }
+
+    private func applyBottomContentInset() {
+        guard view.window != nil else { return }
         let bottom = WebContentBottomInset.clearance(
             homeIndicator: view.window?.safeAreaInsets.bottom ?? 0,
-            reserved: reserved
+            reserved: bottomReserved
         )
-        let scrollView = webView.scrollView
-        if scrollView.verticalScrollIndicatorInsets != .zero {
-            scrollView.verticalScrollIndicatorInsets = .zero
-        }
-        guard abs(scrollView.contentInset.bottom - bottom) > 0.5 else { return }
-        scrollView.contentInset.bottom = bottom
+        guard abs(webView.scrollView.contentInset.bottom - bottom) > 0.5 else { return }
+        webView.scrollView.contentInset.bottom = bottom
     }
 
     func goBack() {
