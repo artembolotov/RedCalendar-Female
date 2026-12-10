@@ -9,8 +9,35 @@ import QuartzCore
 import SwiftUI
 import UIKit
 
+/// Legal document from Settings. In-app sheet on iOS 16+; Safari on iOS 15, where a
+/// second sheet over Settings is refused.
+private enum SettingsDocument: String, Identifiable {
+    case privacy
+    case consent
+    case terms
+
+    var id: String { rawValue }
+
+    var url: URL {
+        switch self {
+        case .privacy: return Constants.URLs.privacyPolicy
+        case .consent: return Constants.URLs.consent
+        case .terms: return Constants.URLs.terms
+        }
+    }
+
+    var titleKey: String {
+        switch self {
+        case .privacy: return "Settings.Privacy.Button"
+        case .consent: return "Settings.Consent.Button"
+        case .terms: return "Settings.Terms.Button"
+        }
+    }
+}
+
 struct SettingsView: View {
     @EnvironmentObject var store: AppStore
+    @Environment(\.openURL) private var openURL
 
     @State private var versionTapCount = 0
     @State private var lastVersionTapTime: CFTimeInterval?
@@ -23,6 +50,10 @@ struct SettingsView: View {
     /// same trade the three editors on `ProfileView` make and the same reason: a value being
     /// edited here is the one the person is looking at.
     @State private var draftNotificationsEnabled: Bool?
+
+    /// In-app legal document sheet (Privacy / Consent / Terms) on iOS 16+. Nested so
+    /// Settings stays underneath when the document closes. Unused on iOS 15.
+    @State private var presentedDocument: SettingsDocument?
 
     private let devModeTapThreshold: CFTimeInterval = 0.5
     private let swatchSize: CGFloat = 22
@@ -50,15 +81,26 @@ struct SettingsView: View {
                     }
 
                     Section {
-                        documentLink("Settings.Privacy.Button", destination: Constants.URLs.privacyPolicy)
-                        documentLink("Settings.Consent.Button", destination: Constants.URLs.consent)
-                        documentLink("Settings.Terms.Button", destination: Constants.URLs.terms)
+                        documentButton("Settings.Privacy.Button", document: .privacy)
+                        documentButton("Settings.Consent.Button", document: .consent)
+                        documentButton("Settings.Terms.Button", document: .terms)
                     } header: {
                         Text("Settings.Documents.Header")
                     }
 
                     Section {
                         versionRow
+
+                        Link(destination: Constants.URLs.website) {
+                            HStack {
+                                Text("Settings.Website.Button")
+                                Spacer()
+                                Image(systemName: "arrow.up.right")
+                                    .font(.footnote.weight(.semibold))
+                            }
+                        }
+                    } header: {
+                        Text("Settings.App.Header")
                     }
 
                     if versionTapCount >= 8 {
@@ -90,6 +132,10 @@ struct SettingsView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .closeButtonToolbar()
             }
+        }
+        .sheet(item: $presentedDocument) { document in
+            WebContentSheet(url: document.url, titleKey: document.titleKey)
+                .tint(store.state.accentTheme.accent)
         }
         .emailBindingSheet()
     }
@@ -227,15 +273,22 @@ struct SettingsView: View {
         }
     }
 
-    private func documentLink(_ title: LocalizedStringKey, destination: URL) -> some View {
-        Link(destination: destination) {
-            HStack {
-                Text(title)
-                Spacer()
-                Image(systemName: "arrow.up.right")
-                    .font(.footnote.weight(.semibold))
+    /// Document row. iOS 16+ opens `WebContentSheet`; iOS 15 opens Safari. Plain style keeps
+    /// the accent title; Form would otherwise paint it as a primary/black control.
+    private func documentButton(_ title: LocalizedStringKey, document: SettingsDocument) -> some View {
+        Button {
+            if #available(iOS 16.0, *) {
+                presentedDocument = document
+            } else {
+                openURL(document.url)
             }
+        } label: {
+            Text(title)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .foregroundColor(store.state.accentTheme.accent)
     }
 
     // MARK: - Private Methods

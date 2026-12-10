@@ -23,6 +23,11 @@ struct ConsentFormView<Status: View>: View {
     /// Off whenever the form appears, including after the text changed: an agreement given to the
     /// previous text is not one given to this.
     @State private var agreed = false
+    /// Consent text. In-app sheet on iOS 16+; Safari on iOS 15, where this form is often
+    /// already inside the sign-in sheet and a second sheet is refused.
+    @State private var isPresentingDocument = false
+
+    @Environment(\.openURL) private var openURL
 
     init(
         accent: Color,
@@ -62,16 +67,21 @@ struct ConsentFormView<Status: View>: View {
                     }
 
                     VStack(spacing: 0) {
-                        Link(destination: Constants.URLs.consent) {
-                            HStack {
-                                Text("Consent.Document.Button")
-                                    .multilineTextAlignment(.leading)
-                                Spacer()
-                                Image(systemName: "arrow.up.right")
-                                    .font(.footnote.weight(.semibold))
+                        Button {
+                            if #available(iOS 16.0, *) {
+                                isPresentingDocument = true
+                            } else {
+                                openURL(Constants.URLs.consent)
                             }
-                            .padding()
+                        } label: {
+                            Text("Consent.Document.Button")
+                                .foregroundColor(accent)
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                                .padding()
                         }
+                        .buttonStyle(.plain)
 
                         Divider().padding(.leading)
 
@@ -96,6 +106,13 @@ struct ConsentFormView<Status: View>: View {
                 }
                 .frame(minHeight: geometry.size.height)
             }
+        }
+        .sheet(isPresented: $isPresentingDocument) {
+            WebContentSheet(
+                url: Constants.URLs.consent,
+                titleKey: "Consent.Document.Button"
+            )
+            .tint(accent)
         }
     }
 
