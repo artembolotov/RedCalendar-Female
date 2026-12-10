@@ -19,7 +19,7 @@ struct WebContentSheet: View {
         NavigationView {
             // Web host is the stable root. Overlays / toolbar / title must not branch the
             // hierarchy around it — a structural swap recreates WKWebView and reloads forever
-            // (title arriving, isLoading toggling, back/forward appearing).
+            // (title arriving, isLoading toggling).
             WebContentController(url: url, model: model)
                 .id(url)
                 .ignoresSafeArea(edges: .bottom)
@@ -42,39 +42,98 @@ struct WebContentSheet: View {
                 }
                 .navigationTitle(model.displayTitle(fallbackKey: titleKey))
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItemGroup(placement: .navigationBarLeading) {
-                        if model.canGoBack {
-                            Button {
-                                model.goBack()
-                            } label: {
-                                Image(systemName: "chevron.backward")
-                            }
-                            .accessibilityLabel("WebContent.Back")
-                        }
-
-                        if model.canGoForward {
-                            Button {
-                                model.goForward()
-                            } label: {
-                                Image(systemName: "chevron.forward")
-                            }
-                            .accessibilityLabel("WebContent.Forward")
-                        }
-                    }
-
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        Button {
-                            model.reloadOrStop()
-                        } label: {
-                            Image(systemName: model.isLoading ? "xmark" : "arrow.clockwise")
-                        }
-                        .accessibilityLabel(model.isLoading ? "WebContent.Stop" : "WebContent.Reload")
-                    }
-                }
+                .modifier(WebContentBottomBar(model: model))
                 .closeButtonToolbar()
         }
         .navigationViewStyle(.stack)
+    }
+}
+
+// MARK: - Bottom bar
+
+/// Branches the `.toolbar` call itself (not the web host) so `#available` can use
+/// `ToolbarSpacer` on iOS 26+ without `ToolbarContentBuilder.buildEither` at the 15.4 floor.
+/// On iOS 26 the system bottom bar floats as Liquid Glass; below that it is the classic bar.
+private struct WebContentBottomBar: ViewModifier {
+    @ObservedObject var model: WebContentModel
+
+    func body(content: Content) -> some View {
+        // Branch the `.toolbar` call on ViewBuilder (not ToolbarContentBuilder) so an empty
+        // back/forward group is never emitted — on iOS 26 that would leave a vacant glass pill.
+        if #available(iOS 26.0, *) {
+            if model.canGoBack || model.canGoForward {
+                content.toolbar {
+                    ToolbarItemGroup(placement: .bottomBar) {
+                        if model.canGoBack {
+                            backButton
+                        }
+                        if model.canGoForward {
+                            forwardButton
+                        }
+                    }
+                    ToolbarSpacer(.flexible, placement: .bottomBar)
+                    ToolbarItem(placement: .bottomBar) {
+                        reloadButton
+                    }
+                }
+            } else {
+                // Spacer keeps reload trailing — a lone bottomBar item sits in the center.
+                content.toolbar {
+                    ToolbarSpacer(.flexible, placement: .bottomBar)
+                    ToolbarItem(placement: .bottomBar) {
+                        reloadButton
+                    }
+                }
+            }
+        } else {
+            content.toolbar {
+                ToolbarItemGroup(placement: .bottomBar) {
+                    if model.canGoBack {
+                        backButton
+                    }
+                    if model.canGoForward {
+                        forwardButton
+                    }
+                    Spacer()
+                    reloadButton
+                }
+            }
+        }
+    }
+
+    private var backButton: some View {
+        Button {
+            model.goBack()
+        } label: {
+            Image(systemName: "chevron.backward")
+        }
+        .accessibilityLabel(String(localized: "WebContent.Back"))
+    }
+
+    private var forwardButton: some View {
+        Button {
+            model.goForward()
+        } label: {
+            Image(systemName: "chevron.forward")
+        }
+        .accessibilityLabel(String(localized: "WebContent.Forward"))
+    }
+
+    private var reloadButton: some View {
+        Button {
+            model.reloadOrStop()
+        } label: {
+            Image(systemName: model.isLoading ? "xmark" : "arrow.clockwise")
+        }
+        // Ternary of string literals is `String`, so the LocalizedStringKey overload
+        // never runs — resolve the catalog key explicitly.
+        .accessibilityLabel(
+            String(
+                localized: String.LocalizationValue(
+                    model.isLoading ? "WebContent.Stop" : "WebContent.Reload"
+                )
+            )
+        )
     }
 }
 
@@ -112,7 +171,9 @@ private final class WebContentModel: ObservableObject {
             host.stopLoading()
             isLoading = false
         } else {
+            // Eager UI update — do not wait for didStartProvisionalNavigation's async publish.
             didFailToLoad = false
+            isLoading = true
             host.reload()
         }
     }
@@ -123,9 +184,16 @@ private final class WebContentModel: ObservableObject {
         if pageTitle != title { pageTitle = title }
     }
 
-    func loadFailed(_ error: Error) {
+    func loadFailed(_ error: Error, webViewStillLoading: Bool) {
         let nsError = error as NSError
         if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
+            // Cancellation must not show the error overlay. It also must not clear
+            // `isLoading` when WebKit already started a newer navigation (cancel of the
+            // old one can arrive after that). Only drop the Stop state when nothing is
+            // loading anymore — e.g. user tapped Stop and `reloadOrStop` raced ahead.
+            if !webViewStillLoading {
+                isLoading = false
+            }
             return
         }
         isLoading = false
@@ -238,7 +306,7 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
                 canGoForward: webView.canGoForward,
                 title: webView.title ?? ""
             )
-            $0.loadFailed(error)
+            $0.loadFailed(error, webViewStillLoading: webView.isLoading)
         }
     }
 
@@ -253,12 +321,15 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
                 canGoForward: webView.canGoForward,
                 title: webView.title ?? ""
             )
-            $0.loadFailed(error)
+            $0.loadFailed(error, webViewStillLoading: webView.isLoading)
         }
     }
 
-    private func publish(_ update: @escaping @MainActor (WebContentModel) -> Void) {
-        Task { @MainActor in
+    private func publish(_ update: @MainActor (WebContentModel) -> Void) {
+        // WKNavigationDelegate is already on the main thread. A `Task` hop here used to
+        // let a stale didFail* land after `reloadOrStop` had cleared `didFailToLoad` for
+        // a newer load and flash the error overlay over an in-flight reload.
+        MainActor.assumeIsolated {
             guard let model else { return }
             update(model)
         }

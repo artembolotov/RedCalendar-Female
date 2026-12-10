@@ -29,7 +29,8 @@ enum HomeMenuSheet: Identifiable, Hashable {
     case settings(HomeMenuSettingsEntry)
     case statistics
     /// In-app browser (Tips today; Privacy / Terms can reuse the same case later).
-    case web(URL)
+    /// `titleKey` is the fallback navigation title until the page title arrives.
+    case web(url: URL, titleKey: String)
 
     var id: Self { self }
 }
@@ -81,8 +82,8 @@ struct HomeMenuView: View {
                 case .statistics:
                     StatisticsView()
                         .tint(accent)
-                case .web(let url):
-                    WebContentSheet(url: url, titleKey: "HomeMenu.Tips.Button")
+                case .web(let url, let titleKey):
+                    WebContentSheet(url: url, titleKey: titleKey)
                         .tint(accent)
                 }
             }
@@ -183,7 +184,7 @@ struct HomeMenuView: View {
         case .open(let url):
             // Same defer as the age alert: presenting while the Menu dismisses is often dropped.
             DispatchQueue.main.async {
-                presentedSheet = .web(url)
+                presentedSheet = .web(url: url, titleKey: "HomeMenu.Tips.Button")
             }
         case .requireDateOfBirth:
             // Deferred so the Menu can finish dismissing first; the alert itself lives on
