@@ -9,7 +9,8 @@ import QuartzCore
 import SwiftUI
 import UIKit
 
-/// Legal document opened from Settings in `WebContentSheet` (not Safari).
+/// Legal document from Settings. In-app sheet on iOS 16+; Safari on iOS 15, where a
+/// second sheet over Settings is refused.
 private enum SettingsDocument: String, Identifiable {
     case privacy
     case consent
@@ -36,6 +37,7 @@ private enum SettingsDocument: String, Identifiable {
 
 struct SettingsView: View {
     @EnvironmentObject var store: AppStore
+    @Environment(\.openURL) private var openURL
 
     @State private var versionTapCount = 0
     @State private var lastVersionTapTime: CFTimeInterval?
@@ -49,8 +51,8 @@ struct SettingsView: View {
     /// edited here is the one the person is looking at.
     @State private var draftNotificationsEnabled: Bool?
 
-    /// In-app legal document sheet (Privacy / Consent / Terms). Separate from the Settings
-    /// sheet itself: nested presentation keeps Settings underneath when the document closes.
+    /// In-app legal document sheet (Privacy / Consent / Terms) on iOS 16+. Nested so
+    /// Settings stays underneath when the document closes. Unused on iOS 15.
     @State private var presentedDocument: SettingsDocument?
 
     private let devModeTapThreshold: CFTimeInterval = 0.5
@@ -271,16 +273,22 @@ struct SettingsView: View {
         }
     }
 
-    /// In-app document row: no external-link arrow; the sheet opens `WebContentSheet`.
-    /// Accent colour matches the old `Link` rows (and the Website row); plain style keeps
-    /// Form from treating the label as a primary/black control title.
+    /// Document row. iOS 16+ opens `WebContentSheet`; iOS 15 opens Safari. Plain style keeps
+    /// the accent title; Form would otherwise paint it as a primary/black control.
     private func documentButton(_ title: LocalizedStringKey, document: SettingsDocument) -> some View {
         Button {
-            presentedDocument = document
+            if #available(iOS 16.0, *) {
+                presentedDocument = document
+            } else {
+                openURL(document.url)
+            }
         } label: {
             Text(title)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .foregroundColor(store.state.accentTheme.accent)
     }
 
     // MARK: - Private Methods

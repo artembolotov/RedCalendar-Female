@@ -65,7 +65,8 @@ struct WebContentSheet: View {
 /// System `.bottomBar` so `Button(_:systemImage:)` bridges to `UIBarButtonItem` and SF Symbol
 /// optical alignment (reload especially) matches Safari. Visibility of back / forward is decided
 /// **inside** one stable `.toolbar` — branching `content.toolbar` on `canGoBack` used to recreate
-/// the web host. Branches only on `#available` for `ToolbarSpacer` on iOS 26+.
+/// the web host. iOS 26 uses `ToolbarSpacer`. Earlier systems ignore `Spacer` inside
+/// `ToolbarItemGroup`, so those versions use one item whose `HStack` can actually expand.
 private struct WebContentBottomBar: ViewModifier {
     @ObservedObject var model: WebContentModel
 
@@ -89,15 +90,18 @@ private struct WebContentBottomBar: ViewModifier {
             }
         } else {
             content.toolbar {
-                ToolbarItemGroup(placement: .bottomBar) {
-                    if model.canGoBack {
-                        backButton
+                ToolbarItem(placement: .bottomBar) {
+                    HStack {
+                        if model.canGoBack {
+                            backButton
+                        }
+                        if model.canGoForward {
+                            forwardButton
+                        }
+                        Spacer()
+                        reloadButton
                     }
-                    if model.canGoForward {
-                        forwardButton
-                    }
-                    Spacer()
-                    reloadButton
+                    .frame(maxWidth: .infinity)
                 }
             }
         }
@@ -157,11 +161,22 @@ enum WebContentNavigationLogic {
     }
 
     static func failureOutcome(error: Error, webViewStillLoading: Bool) -> FailureOutcome {
-        let nsError = error as NSError
-        if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
+        if isIgnorableCancellation(error) {
             return .ignoreCancelled(clearLoading: !webViewStillLoading)
         }
         return .failed
+    }
+
+    /// `stopLoading()` and a load superseded by another report `NSURLErrorCancelled`.
+    /// `decisionHandler(.cancel)` reports WebKit domain code 102
+    /// (`WebKitErrorFrameLoadInterruptedByPolicyChange`) instead. The page that was already
+    /// showing is still there, so neither one is a failure overlay.
+    private static func isIgnorableCancellation(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
+            return true
+        }
+        return nsError.domain == "WebKitErrorDomain" && nsError.code == 102
     }
 
     /// After a failed first load `WKWebView.url` is nil and `reload()` is a no-op — load again.
@@ -169,6 +184,8 @@ enum WebContentNavigationLogic {
         currentURL == nil
     }
 
+    /// Scheme-only decision. `blob` and `data` are allowed here so subframes can still load
+    /// them; `policy` narrows the main frame.
     static func disposition(for url: URL) -> LinkDisposition {
         switch url.scheme?.lowercased() {
         case "http", "https", "about", "blob", "data":
@@ -183,13 +200,40 @@ enum WebContentNavigationLogic {
         }
     }
 
+    /// Main-frame http(s) stays in this sheet only for `allowedHost` (the URL the sheet was
+    /// opened with). Any other origin opens outside, where the address is visible. `data` and
+    /// `blob` documents in the main frame are cancelled. Subframes keep `disposition`, so an
+    /// embedded image or frame on another host still loads.
+    static func policy(
+        for url: URL,
+        isMainFrame: Bool,
+        allowedHost: String?
+    ) -> LinkDisposition {
+        let schemeDecision = disposition(for: url)
+        guard isMainFrame else { return schemeDecision }
+        switch schemeDecision {
+        case .cancel, .openExternally:
+            return schemeDecision
+        case .allow:
+            switch url.scheme?.lowercased() {
+            case "data", "blob":
+                return .cancel
+            case "http", "https":
+                return isSameHost(url, as: allowedHost) ? .allow : .openExternally
+            default:
+                return .allow
+            }
+        }
+    }
+
     /// How to handle a navigation whose `targetFrame` is nil.
     ///
     /// A nil frame is **not** only `target="_blank"` / `window.open`: JS assignments like
     /// `window.location.href = …` (the language `<select>` on calendar.red) often report the
     /// same. Only a **link activation** with a nil frame is treated as a new window — those
-    /// leave the in-app browser. Other nil-frame http(s) navigations must stay in-place
-    /// (`loadInPlace`), otherwise the policy cancels them and the page appears to "bounce back".
+    /// leave the in-app browser. Other nil-frame navigations that `policy` allows must stay
+    /// in-place (`loadInPlace`), otherwise the policy cancels them and the page appears to
+    /// "bounce back". A different host is not allowed, so it opens outside either way.
     enum NilTargetFrameAction: Equatable {
         case loadInPlace
         case openExternally
@@ -198,9 +242,10 @@ enum WebContentNavigationLogic {
 
     static func nilTargetFrameAction(
         for url: URL,
-        isLinkActivation: Bool
+        isLinkActivation: Bool,
+        allowedHost: String?
     ) -> NilTargetFrameAction {
-        switch disposition(for: url) {
+        switch policy(for: url, isMainFrame: true, allowedHost: allowedHost) {
         case .allow:
             return isLinkActivation ? .openExternally : .loadInPlace
         case .openExternally:
@@ -208,6 +253,11 @@ enum WebContentNavigationLogic {
         case .cancel:
             return .cancel
         }
+    }
+
+    private static func isSameHost(_ url: URL, as allowedHost: String?) -> Bool {
+        guard let host = url.host, let allowedHost else { return false }
+        return host.caseInsensitiveCompare(allowedHost) == .orderedSame
     }
 }
 
@@ -365,8 +415,13 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
             homeIndicator: view.window?.safeAreaInsets.bottom ?? 0,
             reserved: bottomReserved
         )
-        guard abs(webView.scrollView.contentInset.bottom - bottom) > 0.5 else { return }
-        webView.scrollView.contentInset.bottom = bottom
+        let scrollView = webView.scrollView
+        let contentDiffers = abs(scrollView.contentInset.bottom - bottom) > 0.5
+        let indicatorDiffers = abs(scrollView.verticalScrollIndicatorInsets.bottom - bottom) > 0.5
+        guard contentDiffers || indicatorDiffers else { return }
+        // Automatic indicator adjustment is off, so the indicator would otherwise sit under the bar.
+        scrollView.contentInset.bottom = bottom
+        scrollView.verticalScrollIndicatorInsets.bottom = bottom
     }
 
     func goBack() {
@@ -416,16 +471,20 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
             return
         }
 
+        let allowedHost = url.host
+
         // Nil target frame: see `nilTargetFrameAction` — link `_blank` vs JS `location`.
         if navigationAction.targetFrame == nil {
             let isLinkActivation = navigationAction.navigationType == .linkActivated
             switch WebContentNavigationLogic.nilTargetFrameAction(
                 for: requestURL,
-                isLinkActivation: isLinkActivation
+                isLinkActivation: isLinkActivation,
+                allowedHost: allowedHost
             ) {
             case .loadInPlace:
                 decisionHandler(.cancel)
-                webView.load(URLRequest(url: requestURL))
+                // Keep method, body, and headers. A fresh `URLRequest(url:)` would be a GET.
+                webView.load(navigationAction.request)
             case .openExternally:
                 decisionHandler(.cancel)
                 UIApplication.shared.open(requestURL)
@@ -435,7 +494,12 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
             return
         }
 
-        switch WebContentNavigationLogic.disposition(for: requestURL) {
+        let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+        switch WebContentNavigationLogic.policy(
+            for: requestURL,
+            isMainFrame: isMainFrame,
+            allowedHost: allowedHost
+        ) {
         case .allow:
             decisionHandler(.allow)
         case .cancel:
@@ -465,6 +529,8 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         publish {
+            // A failure recorded for a navigation this finish supersedes must not stay up.
+            $0.didFailToLoad = false
             $0.isLoading = false
             $0.apply(
                 canGoBack: webView.canGoBack,
@@ -500,6 +566,13 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
         }
     }
 
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        publish {
+            $0.isLoading = false
+            $0.didFailToLoad = true
+        }
+    }
+
     // MARK: WKUIDelegate
 
     /// `target="_blank"` / `window.open` — hand off outside this web view; do not spawn a popup.
@@ -513,7 +586,8 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
             // True new-window requests: always a link-/script-opened window, not in-place JS.
             switch WebContentNavigationLogic.nilTargetFrameAction(
                 for: requestURL,
-                isLinkActivation: true
+                isLinkActivation: true,
+                allowedHost: url.host
             ) {
             case .openExternally:
                 UIApplication.shared.open(requestURL)

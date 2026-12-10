@@ -60,13 +60,31 @@ final class WebContentNavigationLogicTests: XCTestCase {
             .failed
         )
 
-        let other = NSError(domain: "WebKitErrorDomain", code: 102, userInfo: nil)
+        let other = NSError(domain: "WebKitErrorDomain", code: 101, userInfo: nil)
         XCTAssertEqual(
             WebContentNavigationLogic.failureOutcome(
                 error: other,
                 webViewStillLoading: true
             ),
             .failed
+        )
+    }
+
+    func testPolicyInterruptionIsNotAFailure() {
+        let interrupted = NSError(domain: "WebKitErrorDomain", code: 102, userInfo: nil)
+        XCTAssertEqual(
+            WebContentNavigationLogic.failureOutcome(
+                error: interrupted,
+                webViewStillLoading: false
+            ),
+            .ignoreCancelled(clearLoading: true)
+        )
+        XCTAssertEqual(
+            WebContentNavigationLogic.failureOutcome(
+                error: interrupted,
+                webViewStillLoading: true
+            ),
+            .ignoreCancelled(clearLoading: false)
         )
     }
 
@@ -132,7 +150,8 @@ final class WebContentNavigationLogicTests: XCTestCase {
         XCTAssertEqual(
             WebContentNavigationLogic.nilTargetFrameAction(
                 for: URL(string: "https://example.com/article")!,
-                isLinkActivation: true
+                isLinkActivation: true,
+                allowedHost: "example.com"
             ),
             .openExternally
         )
@@ -143,9 +162,21 @@ final class WebContentNavigationLogicTests: XCTestCase {
         XCTAssertEqual(
             WebContentNavigationLogic.nilTargetFrameAction(
                 for: URL(string: "https://calendar.red/ru/privacy")!,
-                isLinkActivation: false
+                isLinkActivation: false,
+                allowedHost: "calendar.red"
             ),
             .loadInPlace
+        )
+    }
+
+    func testNilFrameJavaScriptLocationOnAnotherHostOpensExternally() {
+        XCTAssertEqual(
+            WebContentNavigationLogic.nilTargetFrameAction(
+                for: URL(string: "https://example.com/privacy")!,
+                isLinkActivation: false,
+                allowedHost: "calendar.red"
+            ),
+            .openExternally
         )
     }
 
@@ -153,14 +184,16 @@ final class WebContentNavigationLogicTests: XCTestCase {
         XCTAssertEqual(
             WebContentNavigationLogic.nilTargetFrameAction(
                 for: URL(string: "javascript:void(0)")!,
-                isLinkActivation: true
+                isLinkActivation: true,
+                allowedHost: "calendar.red"
             ),
             .cancel
         )
         XCTAssertEqual(
             WebContentNavigationLogic.nilTargetFrameAction(
                 for: URL(string: "javascript:void(0)")!,
-                isLinkActivation: false
+                isLinkActivation: false,
+                allowedHost: "calendar.red"
             ),
             .cancel
         )
@@ -170,14 +203,94 @@ final class WebContentNavigationLogicTests: XCTestCase {
         XCTAssertEqual(
             WebContentNavigationLogic.nilTargetFrameAction(
                 for: URL(string: "mailto:support@calendar.red")!,
-                isLinkActivation: true
+                isLinkActivation: true,
+                allowedHost: "calendar.red"
             ),
             .openExternally
         )
         XCTAssertEqual(
             WebContentNavigationLogic.nilTargetFrameAction(
                 for: URL(string: "mailto:support@calendar.red")!,
-                isLinkActivation: false
+                isLinkActivation: false,
+                allowedHost: "calendar.red"
+            ),
+            .openExternally
+        )
+    }
+
+    // MARK: - Main frame host
+
+    func testMainFrameSameHostStaysInApp() {
+        XCTAssertEqual(
+            WebContentNavigationLogic.policy(
+                for: URL(string: "https://calendar.red/en/privacy")!,
+                isMainFrame: true,
+                allowedHost: "CALENDAR.red"
+            ),
+            .allow
+        )
+    }
+
+    func testMainFrameOtherHostOpensExternally() {
+        XCTAssertEqual(
+            WebContentNavigationLogic.policy(
+                for: URL(string: "https://example.com/article")!,
+                isMainFrame: true,
+                allowedHost: "calendar.red"
+            ),
+            .openExternally
+        )
+        XCTAssertEqual(
+            WebContentNavigationLogic.policy(
+                for: URL(string: "https://calendar.red.evil.com/privacy")!,
+                isMainFrame: true,
+                allowedHost: "calendar.red"
+            ),
+            .openExternally
+        )
+    }
+
+    func testMainFrameDataAndBlobAreCancelled() {
+        XCTAssertEqual(
+            WebContentNavigationLogic.policy(
+                for: URL(string: "data:text/html,hi")!,
+                isMainFrame: true,
+                allowedHost: "calendar.red"
+            ),
+            .cancel
+        )
+        XCTAssertEqual(
+            WebContentNavigationLogic.policy(
+                for: URL(string: "blob:https://calendar.red/1234")!,
+                isMainFrame: true,
+                allowedHost: "calendar.red"
+            ),
+            .cancel
+        )
+    }
+
+    func testSubframeKeepsSchemeDecision() {
+        XCTAssertEqual(
+            WebContentNavigationLogic.policy(
+                for: URL(string: "https://cdn.example/pic.png")!,
+                isMainFrame: false,
+                allowedHost: "calendar.red"
+            ),
+            .allow
+        )
+        XCTAssertEqual(
+            WebContentNavigationLogic.policy(
+                for: URL(string: "data:text/html,hi")!,
+                isMainFrame: false,
+                allowedHost: "calendar.red"
+            ),
+            .allow
+        )
+        XCTAssertEqual(
+            WebContentNavigationLogic.policy(
+                for: URL(string: "mailto:support@calendar.red")!,
+                isMainFrame: false,
+                allowedHost: "calendar.red"
             ),
             .openExternally
         )
