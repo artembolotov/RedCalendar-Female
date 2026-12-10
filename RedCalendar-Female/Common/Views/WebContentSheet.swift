@@ -265,11 +265,13 @@ private struct WebContentController: UIViewControllerRepresentable {
     }
 }
 
+/// `WKNavigationDelegate` / `WKUIDelegate` are `@MainActor` (WK_SWIFT_UI_ACTOR); keep the
+/// host on the same actor so `decidePolicyFor` matches the protocol requirement exactly.
+@MainActor
 private final class WebContentHostController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     private let url: URL
     private let webView: WKWebView
     private var didStartInitialLoad = false
-    private var observations: [NSKeyValueObservation] = []
 
     weak var model: WebContentModel?
 
@@ -284,10 +286,6 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
-    }
-
-    deinit {
-        observations.forEach { $0.invalidate() }
     }
 
     override func viewDidLoad() {
@@ -306,10 +304,6 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
 
-        // Keep toolbar back/forward/title in sync with swipe gestures and in-flight loads —
-        // delegate finish/fail alone leaves them stale until the document commits.
-        observeChrome()
-
         // One load for this controller instance. Do not reload from appear/disappear —
         // SwiftUI sheet transitions can call those more than once.
         if !didStartInitialLoad {
@@ -320,10 +314,13 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
 
     func goBack() {
         webView.goBack()
+        // History flags update synchronously; sync before didStart so the toolbar is not stale.
+        publishChrome(from: webView)
     }
 
     func goForward() {
         webView.goForward()
+        publishChrome(from: webView)
     }
 
     func reload() {
@@ -338,17 +335,6 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
 
     func stopLoading() {
         webView.stopLoading()
-    }
-
-    private func observeChrome() {
-        let sync: (WKWebView) -> Void = { [weak self] webView in
-            self?.publishChrome(from: webView)
-        }
-        observations = [
-            webView.observe(\.canGoBack, options: [.new]) { webView, _ in sync(webView) },
-            webView.observe(\.canGoForward, options: [.new]) { webView, _ in sync(webView) },
-            webView.observe(\.title, options: [.new]) { webView, _ in sync(webView) },
-        ]
     }
 
     private func publishChrome(from webView: WKWebView) {
@@ -366,7 +352,7 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
     func webView(
         _ webView: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction,
-        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+        decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
     ) {
         guard let requestURL = navigationAction.request.url else {
             decisionHandler(.allow)
@@ -394,6 +380,11 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
                 title: webView.title ?? ""
             )
         }
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        // Swipe-back / in-flight loads: history is already updated here, before didFinish.
+        publishChrome(from: webView)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -456,23 +447,11 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
         return nil
     }
 
-    private func publish(_ update: @escaping @MainActor (WebContentModel) -> Void) {
-        // WKNavigationDelegate is already on the main thread. A `Task` hop here used to
-        // let a stale didFail* land after `reloadOrStop` had cleared `didFailToLoad` for
-        // a newer load and flash the error overlay over an in-flight reload.
-        let apply: () -> Void = { [weak self] in
-            guard let self else { return }
-            MainActor.assumeIsolated {
-                guard let model = self.model else { return }
-                update(model)
-            }
-        }
-        if Thread.isMainThread {
-            apply()
-        } else {
-            // KVO for canGoBack / title can arrive off the main thread on some OS versions.
-            DispatchQueue.main.async(execute: apply)
-        }
+    private func publish(_ update: (WebContentModel) -> Void) {
+        // Synchronous on the MainActor — a `Task` hop used to let a stale didFail* land after
+        // `reloadOrStop` had cleared `didFailToLoad` for a newer load.
+        guard let model else { return }
+        update(model)
     }
 }
 
