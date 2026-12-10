@@ -102,39 +102,33 @@ private struct WebContentBottomBar: ViewModifier {
         }
     }
 
+    // Prefer `Button(_:systemImage:)` over a bare `Image` label so SwiftUI bridges to
+    // `UIBarButtonItem` and SF Symbol optical alignment (as in Safari) applies inside glass.
     private var backButton: some View {
-        Button {
+        Button("WebContent.Back", systemImage: "chevron.backward") {
             model.goBack()
-        } label: {
-            Image(systemName: "chevron.backward")
         }
-        .accessibilityLabel(String(localized: "WebContent.Back"))
     }
 
     private var forwardButton: some View {
-        Button {
+        Button("WebContent.Forward", systemImage: "chevron.forward") {
             model.goForward()
-        } label: {
-            Image(systemName: "chevron.forward")
         }
-        .accessibilityLabel(String(localized: "WebContent.Forward"))
     }
 
+    // Split branches so both catalog keys stay as `LocalizedStringKey` literals —
+    // a ternary collapses to `String` and Xcode reports the unused-key warning.
+    @ViewBuilder
     private var reloadButton: some View {
-        Button {
-            model.reloadOrStop()
-        } label: {
-            Image(systemName: model.isLoading ? "xmark" : "arrow.clockwise")
+        if model.isLoading {
+            Button("WebContent.Stop", systemImage: "xmark") {
+                model.reloadOrStop()
+            }
+        } else {
+            Button("WebContent.Reload", systemImage: "arrow.clockwise") {
+                model.reloadOrStop()
+            }
         }
-        // Ternary of string literals is `String`, so the LocalizedStringKey overload
-        // never runs — resolve the catalog key explicitly.
-        .accessibilityLabel(
-            String(
-                localized: String.LocalizationValue(
-                    model.isLoading ? "WebContent.Stop" : "WebContent.Reload"
-                )
-            )
-        )
     }
 }
 

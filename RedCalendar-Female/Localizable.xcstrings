@@ -4498,6 +4498,22 @@
         }
       }
     },
+    "WebContent.Stop" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановить"
+          }
+        }
+      }
+    },
     "Welcome.SignIn.Button" : {
       "localizations" : {
         "en" : {
