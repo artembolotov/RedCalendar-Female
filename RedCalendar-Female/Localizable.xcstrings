@@ -2094,22 +2094,6 @@
         }
       }
     },
-    "HomeMenu.Tips.AgeRequired.Message" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Some features depend on your age. Please enter your date of birth."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Некоторые функции приложения зависят от возраста. Укажите день рождения."
-          }
-        }
-      }
-    },
     "HomeMenu.Tips.AgeRequired.GoToProfile" : {
       "localizations" : {
         "en" : {
@@ -2122,6 +2106,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В профиль"
+          }
+        }
+      }
+    },
+    "HomeMenu.Tips.AgeRequired.Message" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some features depend on your age. Please enter your date of birth."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Некоторые функции приложения зависят от возраста. Укажите день рождения."
           }
         }
       }
@@ -4494,22 +4494,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Обновить"
-          }
-        }
-      }
-    },
-    "WebContent.Stop" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stop"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Остановить"
           }
         }
       }

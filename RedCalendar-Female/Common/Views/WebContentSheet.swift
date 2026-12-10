@@ -181,6 +181,19 @@ enum WebContentNavigationLogic {
             return .openExternally
         }
     }
+
+    /// `target="_blank"` / `window.open` arrive with a nil target frame. Those leave the
+    /// in-app web view; same-frame navigations keep using `disposition(for:)`.
+    static func disposition(for url: URL, opensNewWindow: Bool) -> LinkDisposition {
+        let base = disposition(for: url)
+        guard opensNewWindow else { return base }
+        switch base {
+        case .allow:
+            return .openExternally
+        case .openExternally, .cancel:
+            return base
+        }
+    }
 }
 
 // MARK: - Model
@@ -359,7 +372,8 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
             return
         }
 
-        switch WebContentNavigationLogic.disposition(for: requestURL) {
+        let opensNewWindow = navigationAction.targetFrame == nil
+        switch WebContentNavigationLogic.disposition(for: requestURL, opensNewWindow: opensNewWindow) {
         case .allow:
             decisionHandler(.allow)
         case .cancel:
@@ -426,21 +440,18 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
 
     // MARK: WKUIDelegate
 
-    /// `target="_blank"` (and similar) creates a nil-frame action — load it in this web view
-    /// instead of dropping the navigation.
+    /// `target="_blank"` / `window.open` — hand off outside this web view; do not spawn a popup.
     func webView(
         _ webView: WKWebView,
         createWebViewWith configuration: WKWebViewConfiguration,
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        if navigationAction.targetFrame == nil, let requestURL = navigationAction.request.url {
-            switch WebContentNavigationLogic.disposition(for: requestURL) {
-            case .allow:
-                webView.load(URLRequest(url: requestURL))
+        if let requestURL = navigationAction.request.url {
+            switch WebContentNavigationLogic.disposition(for: requestURL, opensNewWindow: true) {
             case .openExternally:
                 UIApplication.shared.open(requestURL)
-            case .cancel:
+            case .allow, .cancel:
                 break
             }
         }

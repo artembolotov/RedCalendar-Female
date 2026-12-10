@@ -112,4 +112,46 @@ final class WebContentNavigationLogicTests: XCTestCase {
             .cancel
         )
     }
+
+    // MARK: - New window (target=_blank)
+
+    func testNewWindowHTTPSOpensExternally() {
+        XCTAssertEqual(
+            WebContentNavigationLogic.disposition(
+                for: URL(string: "https://example.com/article")!,
+                opensNewWindow: true
+            ),
+            .openExternally
+        )
+    }
+
+    func testSameFrameHTTPSStaysInWebView() {
+        XCTAssertEqual(
+            WebContentNavigationLogic.disposition(
+                for: URL(string: "https://example.com/article")!,
+                opensNewWindow: false
+            ),
+            .allow
+        )
+    }
+
+    func testNewWindowJavascriptStaysCancelled() {
+        XCTAssertEqual(
+            WebContentNavigationLogic.disposition(
+                for: URL(string: "javascript:void(0)")!,
+                opensNewWindow: true
+            ),
+            .cancel
+        )
+    }
+
+    func testNewWindowMailtoStillOpensExternally() {
+        XCTAssertEqual(
+            WebContentNavigationLogic.disposition(
+                for: URL(string: "mailto:support@calendar.red")!,
+                opensNewWindow: true
+            ),
+            .openExternally
+        )
+    }
 }
