@@ -9,8 +9,8 @@ import QuartzCore
 import SwiftUI
 import UIKit
 
-/// Legal document from Settings. In-app sheet on iOS 16+; Safari on iOS 15, where a
-/// second sheet over Settings is refused.
+/// Legal document from Settings. Presented as a nested sheet over Settings — same pattern
+/// as `emailBindingSheet()`, which already works on iOS 15.
 private enum SettingsDocument: String, Identifiable {
     case privacy
     case consent
@@ -37,7 +37,6 @@ private enum SettingsDocument: String, Identifiable {
 
 struct SettingsView: View {
     @EnvironmentObject var store: AppStore
-    @Environment(\.openURL) private var openURL
 
     @State private var versionTapCount = 0
     @State private var lastVersionTapTime: CFTimeInterval?
@@ -51,8 +50,8 @@ struct SettingsView: View {
     /// edited here is the one the person is looking at.
     @State private var draftNotificationsEnabled: Bool?
 
-    /// In-app legal document sheet (Privacy / Consent / Terms) on iOS 16+. Nested so
-    /// Settings stays underneath when the document closes. Unused on iOS 15.
+    /// In-app legal document sheet (Privacy / Consent / Terms). Nested so Settings stays
+    /// underneath when the document closes.
     @State private var presentedDocument: SettingsDocument?
 
     private let devModeTapThreshold: CFTimeInterval = 0.5
@@ -122,6 +121,9 @@ struct SettingsView: View {
                         // would take. Logout drops the session, not the local database, so the
                         // warning colour a truly destructive action gets — "Удалить аккаунт", one
                         // screen away on the profile row above — is not owed here.
+                        // Sheet teardown on sign-out is `RootView`'s: `sessionEnding` →
+                        // `dismissPresentedScreens` (iOS 15 keeps the presentation after
+                        // `HomeView` is replaced).
                         Button("Settings.SignOut.Button") {
                             store.send(.auth(.logout))
                         }
@@ -273,15 +275,11 @@ struct SettingsView: View {
         }
     }
 
-    /// Document row. iOS 16+ opens `WebContentSheet`; iOS 15 opens Safari. Plain style keeps
-    /// the accent title; Form would otherwise paint it as a primary/black control.
+    /// Document row. Opens `WebContentSheet` over Settings. Plain style keeps the accent
+    /// title; Form would otherwise paint it as a primary/black control.
     private func documentButton(_ title: LocalizedStringKey, document: SettingsDocument) -> some View {
         Button {
-            if #available(iOS 16.0, *) {
-                presentedDocument = document
-            } else {
-                openURL(document.url)
-            }
+            presentedDocument = document
         } label: {
             Text(title)
                 .frame(maxWidth: .infinity, alignment: .leading)

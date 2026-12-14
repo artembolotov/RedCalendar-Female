@@ -23,11 +23,9 @@ struct ConsentFormView<Status: View>: View {
     /// Off whenever the form appears, including after the text changed: an agreement given to the
     /// previous text is not one given to this.
     @State private var agreed = false
-    /// Consent text. In-app sheet on iOS 16+; Safari on iOS 15, where this form is often
-    /// already inside the sign-in sheet and a second sheet is refused.
+    /// Consent text in `WebContentSheet`. Fine as a nested sheet over sign-in — same pattern
+    /// as Settings documents / `emailBindingSheet()`, which work on iOS 15.
     @State private var isPresentingDocument = false
-
-    @Environment(\.openURL) private var openURL
 
     init(
         accent: Color,
@@ -68,11 +66,7 @@ struct ConsentFormView<Status: View>: View {
 
                     VStack(spacing: 0) {
                         Button {
-                            if #available(iOS 16.0, *) {
-                                isPresentingDocument = true
-                            } else {
-                                openURL(Constants.URLs.consent)
-                            }
+                            isPresentingDocument = true
                         } label: {
                             Text("Consent.Document.Button")
                                 .foregroundColor(accent)
