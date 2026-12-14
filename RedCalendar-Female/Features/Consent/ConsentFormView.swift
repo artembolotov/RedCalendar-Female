@@ -23,11 +23,9 @@ struct ConsentFormView<Status: View>: View {
     /// Off whenever the form appears, including after the text changed: an agreement given to the
     /// previous text is not one given to this.
     @State private var agreed = false
-    /// Consent text. In-app sheet on iOS 16+; Safari on iOS 15, where this form is often
-    /// already inside the sign-in sheet and a second sheet is refused.
+    /// Consent text in `WebContentSheet`. Fine as a nested sheet over sign-in — same pattern
+    /// as Settings documents / `emailBindingSheet()`, which work on iOS 15.
     @State private var isPresentingDocument = false
-
-    @Environment(\.openURL) private var openURL
 
     init(
         accent: Color,
@@ -44,68 +42,71 @@ struct ConsentFormView<Status: View>: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 32) {
-                    Spacer()
-
-                    VStack(spacing: 12) {
-                        Image(systemName: "checkmark.shield")
-                            .font(.system(size: 56))
-                            .foregroundColor(accent)
-
-                        Text("Consent.Heading")
-                            .font(.title2)
-                            .fontWeight(.bold)
-                            .multilineTextAlignment(.center)
-
-                        Text(subtitle)
-                            .font(.body)
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 32)
-                    }
-
-                    VStack(spacing: 0) {
-                        Button {
-                            if #available(iOS 16.0, *) {
-                                isPresentingDocument = true
-                            } else {
-                                openURL(Constants.URLs.consent)
-                            }
-                        } label: {
-                            Text("Consent.Document.Button")
+        // Button stays outside the scroll: on a short screen (iPhone SE / 7) or at a large
+        // text size the copy and the card can grow past the viewport, and a footer inside
+        // the `ScrollView` is pushed off-screen. Keep "Continue" pinned; only the body scrolls.
+        VStack(spacing: 0) {
+            GeometryReader { geometry in
+                ScrollView {
+                    VStack(spacing: 32) {
+                        VStack(spacing: 12) {
+                            Image(systemName: "checkmark.shield")
+                                .font(.system(size: 56))
                                 .foregroundColor(accent)
-                                .multilineTextAlignment(.leading)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
+
+                            Text("Consent.Heading")
+                                .font(.title2)
+                                .fontWeight(.bold)
+                                .multilineTextAlignment(.center)
+
+                            Text(subtitle)
+                                .font(.body)
+                                .foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 32)
+                        }
+
+                        VStack(spacing: 0) {
+                            Button {
+                                isPresentingDocument = true
+                            } label: {
+                                Text("Consent.Document.Button")
+                                    .foregroundColor(accent)
+                                    .multilineTextAlignment(.leading)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
+                                    .padding()
+                            }
+                            .buttonStyle(.plain)
+
+                            Divider().padding(.leading)
+
+                            Toggle("Consent.Agree.Title", isOn: $agreed)
                                 .padding()
                         }
-                        .buttonStyle(.plain)
+                        .background(Color(.secondarySystemGroupedBackground))
+                        .cornerRadius(16)
+                        .padding(.horizontal, 24)
 
-                        Divider().padding(.leading)
-
-                        Toggle("Consent.Agree.Title", isOn: $agreed)
-                            .padding()
+                        status
                     }
-                    .background(Color(.secondarySystemGroupedBackground))
-                    .cornerRadius(16)
-                    .padding(.horizontal, 24)
-
-                    status
-
-                    Spacer()
-
-                    PrimaryButton("Consent.Continue.Button", isEnabled: agreed && isReady, accent: accent) {
-                        if agreed && isReady {
-                            onAgree()
-                        }
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 40)
+                    .padding(.vertical, 16)
+                    .frame(maxWidth: .infinity)
+                    // Centre the body in the leftover space on a tall screen; grow past it
+                    // (and scroll) when the body is taller — no `Spacer`s, which would fight
+                    // the scroll view's height proposal and compress the text instead.
+                    .frame(minHeight: geometry.size.height, alignment: .center)
                 }
-                .frame(minHeight: geometry.size.height)
             }
+
+            PrimaryButton("Consent.Continue.Button", isEnabled: agreed && isReady, accent: accent) {
+                if agreed && isReady {
+                    onAgree()
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 8)
+            .padding(.bottom, 40)
         }
         .sheet(isPresented: $isPresentingDocument) {
             WebContentSheet(
