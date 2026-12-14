@@ -54,6 +54,9 @@ struct SettingsView: View {
     /// underneath when the document closes.
     @State private var presentedDocument: SettingsDocument?
 
+    /// TwinKey-style support sheet: write mail or copy `support@calendar.red`.
+    @State private var isReportProblemPresented = false
+
     private let devModeTapThreshold: CFTimeInterval = 0.5
     private let swatchSize: CGFloat = 22
 
@@ -89,6 +92,18 @@ struct SettingsView: View {
 
                     Section {
                         versionRow
+
+                        reportProblemButton
+
+                        Link(destination: Constants.URLs.appStoreReview) {
+                            HStack {
+                                Text("Settings.RateApp.Button")
+                                Spacer()
+                                Image(systemName: "arrow.up.right")
+                                    .font(.footnote.weight(.semibold))
+                            }
+                        }
+                        .foregroundColor(store.state.accentTheme.accent)
 
                         Link(destination: Constants.URLs.website) {
                             HStack {
@@ -287,6 +302,36 @@ struct SettingsView: View {
         }
         .buttonStyle(.plain)
         .foregroundColor(store.state.accentTheme.accent)
+    }
+
+    /// Opens the TwinKey-style write-or-copy sheet for `support@calendar.red`.
+    ///
+    /// Intrinsic-sized `Button` (no full-width frame): VoiceOver gets a real control, and on
+    /// iPad the dialog popover arrow points at the title — not at the empty half of a Form row.
+    private var reportProblemButton: some View {
+        Button {
+            isReportProblemPresented = true
+        } label: {
+            Text("Settings.ReportProblem.Button")
+        }
+        .buttonStyle(.plain)
+        .foregroundColor(store.state.accentTheme.accent)
+        .confirmationDialog(
+            String.localized(
+                "Settings.ReportProblem.Dialog.Title",
+                Constants.URLs.supportEmail
+            ),
+            isPresented: $isReportProblemPresented,
+            titleVisibility: .visible
+        ) {
+            Button("Settings.ReportProblem.WriteEmail.Button") {
+                UIApplication.shared.open(Constants.URLs.supportMail)
+            }
+            Button("Settings.ReportProblem.CopyAddress.Button") {
+                UIPasteboard.general.string = Constants.URLs.supportEmail
+            }
+            Button("Common.Cancel", role: .cancel) {}
+        }
     }
 
     // MARK: - Private Methods

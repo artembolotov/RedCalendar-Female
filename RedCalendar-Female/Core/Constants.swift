@@ -9,6 +9,8 @@ import Foundation
 struct Constants {
     struct URLs {
         static let appLink = "https://apps.apple.com/app/redcalendar-cycle-tracker/id1535523842"
+        /// Opens the App Store product page and the write-review sheet.
+        static let appStoreReview = URL(string: "https://apps.apple.com/app/id1535523842?action=write-review")!
         static let supportEmail = "support@calendar.red"
         static var supportMail: URL { URL(string: "mailto:\(supportEmail)")! }
         static var api: String {
