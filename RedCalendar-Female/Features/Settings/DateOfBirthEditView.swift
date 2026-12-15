@@ -30,6 +30,9 @@ struct DateOfBirthEditView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedDate: Date
+    /// Set only when the ISO day leaves the opening value. Distinguishes a real drum move from
+    /// the resting −25 position on a first save (where `selectedDate != nil` alone would enable Done).
+    @State private var hasMovedFromOpening = false
 
     private let hadStoredValueOnOpen: Bool
 
@@ -45,7 +48,7 @@ struct DateOfBirthEditView: View {
                 // Trailing-label form — not `DatePicker("", …)`. The title overload takes
                 // LocalizedStringKey, so Xcode extracts `""` into the catalog on every build.
                 DatePicker(
-                    selection: $selectedDate,
+                    selection: dateBinding,
                     in: DateOfBirth.selectableRange(),
                     displayedComponents: .date
                 ) {
@@ -74,10 +77,29 @@ struct DateOfBirthEditView: View {
 
     // MARK: - Private
 
-    /// Done stays off while the drums still show the already-stored day. Opening from unset
-    /// always differs from `nil`, so confirming the −25 default is an intentional first save.
+    /// Writes through a binding so only an ISO-day change counts as a move — a same-value
+    /// re-publish from the picker must not unlock Done on a first-open −25 resting day.
+    private var dateBinding: Binding<Date> {
+        Binding(
+            get: { selectedDate },
+            set: { newValue in
+                let newISO = DateOfBirth.string(from: newValue)
+                if newISO != DateOfBirth.string(from: selectedDate) {
+                    hasMovedFromOpening = true
+                }
+                selectedDate = newValue
+            }
+        )
+    }
+
+    /// Done stays off while the drums still show the already-stored day. From unset, Done also
+    /// stays off until the drums leave the opening day (and stays on if they return to it after
+    /// a move — so a birthday that equals the −25 resting day can still be confirmed).
     private var canSave: Bool {
-        DateOfBirth.string(from: selectedDate) != store.state.userProfile?.dateOfBirth
+        let current = DateOfBirth.string(from: selectedDate)
+        guard current != store.state.userProfile?.dateOfBirth else { return false }
+        if hadStoredValueOnOpen { return true }
+        return hasMovedFromOpening
     }
 
     private func save() {
