@@ -24,7 +24,8 @@ struct WebContentSheet: View {
             //
             // The bottom bar is glass only while the page is actually behind it. The reader
             // stays in the safe area and reports that inset; the host ignores the edge so it
-            // can paint under the bar, then applies the inset once as a scroll inset.
+            // can paint under the bar. The host then shrinks the layout viewport by that
+            // band (Safari's obscured insets) and uses the same value as a scroll inset.
             GeometryReader { geometry in
                 WebContentController(
                     url: url,
@@ -356,6 +357,9 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
 
     weak var model: WebContentModel?
     private var bottomReserved: CGFloat = 0
+    private var bottomConstraint: NSLayoutConstraint?
+    /// Last bottom passed to `setMinimumViewportInset` (no getter on older systems).
+    private var appliedViewportBottom: CGFloat = -1
 
     init(url: URL) {
         self.url = url
@@ -377,18 +381,19 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
-        // The page is full-bleed, so the toolbar inset is not on this view. Apply it once,
-        // as a content inset. Automatic adjustment would add the safe area a second time,
-        // and would pull the scroll indicator up with it.
+        // Full-bleed, so the system must not add the safe area again on top of the
+        // viewport inset below. The scroll indicator is positioned manually for the same reason.
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.automaticallyAdjustsScrollIndicatorInsets = false
         webView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(webView)
+        let bottomConstraint = webView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        self.bottomConstraint = bottomConstraint
         NSLayoutConstraint.activate([
             webView.topAnchor.constraint(equalTo: view.topAnchor),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            bottomConstraint,
         ])
 
         // One load for this controller instance. Do not reload from appear/disappear —
@@ -401,27 +406,61 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        applyBottomContentInset()
+        applyBottomChromeInset()
     }
 
     func setBottomReserved(_ reserved: CGFloat) {
         bottomReserved = reserved
-        applyBottomContentInset()
+        applyBottomChromeInset()
     }
 
-    private func applyBottomContentInset() {
-        guard view.window != nil else { return }
+    /// Layout viewport shrinks by the bar, and the scroll inset grows by the same amount.
+    /// On a short page those cancel, so there is no empty scroll. A long page can still
+    /// clear the glass. iOS 15.4 has neither API, so the web view simply stops above the bar.
+    private func applyBottomChromeInset() {
+        guard view.window != nil, let bottomConstraint else { return }
         let bottom = WebContentBottomInset.clearance(
             homeIndicator: view.window?.safeAreaInsets.bottom ?? 0,
             reserved: bottomReserved
         )
+        let coversBar: Bool
+        if #available(iOS 15.5, *) {
+            coversBar = true
+        } else {
+            coversBar = false
+        }
+        let frameGap: CGFloat = coversBar ? 0 : bottom
+        if abs(bottomConstraint.constant + frameGap) > 0.5 {
+            bottomConstraint.constant = -frameGap
+        }
+        if coversBar {
+            applyViewportInset(bottom)
+        }
+
+        let scrollBottom: CGFloat = coversBar ? bottom : 0
         let scrollView = webView.scrollView
-        let contentDiffers = abs(scrollView.contentInset.bottom - bottom) > 0.5
-        let indicatorDiffers = abs(scrollView.verticalScrollIndicatorInsets.bottom - bottom) > 0.5
-        guard contentDiffers || indicatorDiffers else { return }
+        if abs(scrollView.contentInset.bottom - scrollBottom) > 0.5 {
+            scrollView.contentInset.bottom = scrollBottom
+        }
         // Automatic indicator adjustment is off, so the indicator would otherwise sit under the bar.
-        scrollView.contentInset.bottom = bottom
-        scrollView.verticalScrollIndicatorInsets.bottom = bottom
+        if abs(scrollView.verticalScrollIndicatorInsets.bottom - scrollBottom) > 0.5 {
+            scrollView.verticalScrollIndicatorInsets.bottom = scrollBottom
+        }
+    }
+
+    private func applyViewportInset(_ bottom: CGFloat) {
+        // WebKit rejects a viewport inset larger than the view.
+        guard webView.bounds.height > bottom + 1 else { return }
+        let edges = UIEdgeInsets(top: 0, left: 0, bottom: bottom, right: 0)
+        if #available(iOS 26.0, *) {
+            if webView.obscuredContentInsets != edges {
+                webView.obscuredContentInsets = edges
+            }
+        } else if #available(iOS 15.5, *) {
+            guard abs(appliedViewportBottom - bottom) > 0.5 else { return }
+            webView.setMinimumViewportInset(edges, maximumViewportInset: edges)
+            appliedViewportBottom = bottom
+        }
     }
 
     func goBack() {
