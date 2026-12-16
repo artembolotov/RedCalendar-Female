@@ -45,4 +45,4 @@ period,menstrual,menstruation,ovulation,fertility,health,pms,flow,reminder,sympt
 
 ## What’s New
 
-See `../release-notes/` — live version is `3.0.1.md`.
+See `../release-notes/` — live version is `3.0.2.md`.
