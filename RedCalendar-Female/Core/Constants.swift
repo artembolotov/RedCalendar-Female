@@ -41,14 +41,15 @@ struct Constants {
         /// What the Home Tips row should do: open the age-specific page, or ask for DOB first.
         static func tipsLaunch(base: String, dateOfBirth: String?) -> TipsLaunch {
             let age = AgeAccessLevel.resolve(dateOfBirth: dateOfBirth)
-            if let url = tipsPage(base: base, age: age) {
-                return .open(url)
+            guard let url = tipsPage(base: base, age: age),
+                  let titleKey = age.tipsWebTitleKey else {
+                return .requireDateOfBirth
             }
-            return .requireDateOfBirth
+            return .open(url: url, titleKey: titleKey)
         }
 
         enum TipsLaunch: Equatable {
-            case open(URL)
+            case open(url: URL, titleKey: String)
             case requireDateOfBirth
         }
 

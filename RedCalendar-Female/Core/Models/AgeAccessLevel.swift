@@ -18,6 +18,15 @@ enum AgeAccessLevel: Equatable, Sendable {
         }
     }
 
+    /// Localization key for the Tips page `<title>` shown in `WebContentSheet` until load.
+    var tipsWebTitleKey: String? {
+        switch self {
+        case .unknown: return nil
+        case .under18: return "WebContent.Tips.Girls.Title"
+        case .adult18Plus: return "WebContent.Tips.Adult.Title"
+        }
+    }
+
     /// `dateOfBirth` is the profile's ISO `YYYY-MM-DD`, or `nil` when unset.
     /// Age uses the caller's calendar + `Daystamp.today` (local civil day), not UTC — gating is
     /// "how old am I where I am". Wire validation uses `DateOfBirth.utcCalendar` separately.

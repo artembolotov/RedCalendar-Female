@@ -111,7 +111,7 @@ struct ConsentFormView<Status: View>: View {
         .sheet(isPresented: $isPresentingDocument) {
             WebContentSheet(
                 url: Constants.URLs.consent,
-                titleKey: "Consent.Document.Button"
+                titleKey: "WebContent.Consent.Title"
             )
             .tint(accent)
         }

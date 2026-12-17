@@ -4563,6 +4563,23 @@
         }
       }
     },
+    "WebContent.Consent.Title" : {
+      "comment" : "Exact calendar.red/consent <title>, including NBSP around |. Shown until WKWebView.title arrives so the nav bar does not flicker.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RedCalendar\u00a0|\u00a0Consent to the Processing of Personal Data"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RedCalendar\u00a0|\u00a0Согласие на обработку персональных данных"
+          }
+        }
+      }
+    },
     "WebContent.Forward" : {
       "localizations" : {
         "en" : {
@@ -4595,6 +4612,23 @@
         }
       }
     },
+    "WebContent.Privacy.Title" : {
+      "comment" : "Exact calendar.red/privacy <title>, including NBSP around |. Shown until WKWebView.title arrives so the nav bar does not flicker.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RedCalendar\u00a0|\u00a0Privacy Policy"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RedCalendar\u00a0|\u00a0Политика конфиденциальности"
+          }
+        }
+      }
+    },
     "WebContent.Reload" : {
       "localizations" : {
         "en" : {
@@ -4623,6 +4657,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Остановить"
+          }
+        }
+      }
+    },
+    "WebContent.Terms.Title" : {
+      "comment" : "Exact calendar.red/terms <title>, including NBSP around |. Shown until WKWebView.title arrives so the nav bar does not flicker.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RedCalendar\u00a0|\u00a0Terms of Use"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RedCalendar\u00a0|\u00a0Условия использования"
+          }
+        }
+      }
+    },
+    "WebContent.Tips.Adult.Title" : {
+      "comment" : "Exact tips site adult <title>. Shown until WKWebView.title arrives so the nav bar does not flicker.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tips 18+"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Советы 18+"
+          }
+        }
+      }
+    },
+    "WebContent.Tips.Girls.Title" : {
+      "comment" : "Exact tips site girls <title>. Shown until WKWebView.title arrives so the nav bar does not flicker.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tips for girls"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Советы для девочек"
           }
         }
       }

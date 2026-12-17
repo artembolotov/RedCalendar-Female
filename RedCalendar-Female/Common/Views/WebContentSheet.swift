@@ -11,7 +11,9 @@ import WebKit
 /// bar, Safari-like back / forward / reload↔stop, standard sheet swipe-to-dismiss.
 struct WebContentSheet: View {
     let url: URL
-    /// Localization key used while the document title is still empty (e.g. `HomeMenu.Tips.Button`).
+    /// Localization key for the document's site `<title>` (e.g. `WebContent.Privacy.Title`).
+    /// Shown until `WKWebView.title` arrives; strings match the page so the bar does not
+    /// flicker on first load, then updates normally when the user follows in-page links.
     let titleKey: String
 
     @StateObject private var model = WebContentModel()
@@ -306,7 +308,9 @@ private final class WebContentModel: ObservableObject {
     func apply(canGoBack: Bool, canGoForward: Bool, title: String) {
         if self.canGoBack != canGoBack { self.canGoBack = canGoBack }
         if self.canGoForward != canGoForward { self.canGoForward = canGoForward }
-        if pageTitle != title { pageTitle = title }
+        // Skip empty titles: provisional navigations often clear `webView.title` briefly,
+        // which would flash the initial fallback instead of keeping the last real title.
+        if !title.isEmpty, pageTitle != title { pageTitle = title }
     }
 
     func loadFailed(_ error: Error, webViewStillLoading: Bool) {
@@ -648,6 +652,6 @@ private final class WebContentHostController: UIViewController, WKNavigationDele
 #Preview {
     WebContentSheet(
         url: URL(string: "https://calendar.red/en/privacy")!,
-        titleKey: "HomeMenu.Tips.Button"
+        titleKey: "WebContent.Privacy.Title"
     )
 }

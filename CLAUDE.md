@@ -1168,6 +1168,16 @@ languages, and is not Russian text again.
 three lines. A plain JSON round-trip is reformatted wholesale by Xcode's next save, and every real
 change after that arrives buried in it.
 
+**`WebContent.*.Title` keys mirror a page's exact `<title>`, not a button label.** Privacy,
+Terms, Consent, and Tips open in `WebContentSheet`. The nav bar shows the catalog string until
+`WKWebView.title` arrives; the strings are copied from the site (legal pages keep the NBSP around
+`|`) so first paint matches the load and does not flicker, then follow `webView.title` for
+in-page navigations. Do not reuse `Settings.*.Button` / `Consent.Document.Button` /
+`HomeMenu.Tips.Button` as the sheet title, and do not clear `pageTitle` when WebKit briefly
+reports an empty title during a provisional load. Tips picks `WebContent.Tips.Girls.Title` or
+`WebContent.Tips.Adult.Title` via `AgeAccessLevel.tipsWebTitleKey` / `tipsLaunch`. When a site
+`<title>` changes, update the matching catalog string.
+
 ### API Service
 
 - Base URL comes from `Info.plist` key `API_BASE_URL`, set per build configuration. Read it via `Constants.URLs.api`.

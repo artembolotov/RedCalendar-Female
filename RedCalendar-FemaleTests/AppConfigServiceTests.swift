@@ -151,15 +151,17 @@ final class AppConfigServiceTests: XCTestCase {
         let locale = Bundle.main.preferredLocalizations.first == "ru" ? "ru" : "en"
 
         switch Constants.URLs.tipsLaunch(base: base, dateOfBirth: "2015-01-01") {
-        case .open(let url):
+        case .open(let url, let titleKey):
             XCTAssertEqual(url.absoluteString, "\(base)/\(locale)/girls/")
+            XCTAssertEqual(titleKey, "WebContent.Tips.Girls.Title")
         case .requireDateOfBirth:
             XCTFail("under-18 DOB should open girls Tips")
         }
 
         switch Constants.URLs.tipsLaunch(base: base, dateOfBirth: "1990-01-01") {
-        case .open(let url):
+        case .open(let url, let titleKey):
             XCTAssertEqual(url.absoluteString, "\(base)/\(locale)/adult/")
+            XCTAssertEqual(titleKey, "WebContent.Tips.Adult.Title")
         case .requireDateOfBirth:
             XCTFail("adult DOB should open adult Tips")
         }

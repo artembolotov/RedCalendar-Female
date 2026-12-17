@@ -26,11 +26,12 @@ private enum SettingsDocument: String, Identifiable {
         }
     }
 
+    /// Site `<title>` strings mirrored in Localizable — see `WebContent.*.Title`.
     var titleKey: String {
         switch self {
-        case .privacy: return "Settings.Privacy.Button"
-        case .consent: return "Settings.Consent.Button"
-        case .terms: return "Settings.Terms.Button"
+        case .privacy: return "WebContent.Privacy.Title"
+        case .consent: return "WebContent.Consent.Title"
+        case .terms: return "WebContent.Terms.Title"
         }
     }
 }

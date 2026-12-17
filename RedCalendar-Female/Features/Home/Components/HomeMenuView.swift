@@ -181,10 +181,10 @@ struct HomeMenuView: View {
 
     private func openTipsOrAskForAge() {
         switch Constants.URLs.tipsLaunch(base: tipsBaseUrl, dateOfBirth: dateOfBirth) {
-        case .open(let url):
+        case .open(let url, let titleKey):
             // Same defer as the age alert: presenting while the Menu dismisses is often dropped.
             DispatchQueue.main.async {
-                presentedSheet = .web(url: url, titleKey: "HomeMenu.Tips.Button")
+                presentedSheet = .web(url: url, titleKey: titleKey)
             }
         case .requireDateOfBirth:
             // Deferred so the Menu can finish dismissing first; the alert itself lives on
